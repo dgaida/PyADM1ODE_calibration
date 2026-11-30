@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from pyadm1ode_calibration.io.loaders.measurement_data import MeasurementData
 
@@ -17,13 +18,36 @@ from ..parameter_bounds import ParameterBounds, create_default_bounds
 from ..validation import CalibrationValidator
 
 
+def _to_datetime(stamp: Any) -> datetime:
+    """Convert a pandas or numpy timestamp to ``datetime``.
+
+    Args:
+        stamp: A ``pd.Timestamp``, ``np.datetime64`` or ``datetime``.
+
+    Returns:
+        datetime: The same instant as a plain ``datetime``.
+    """
+    return pd.Timestamp(stamp).to_pydatetime()
+
+
 @dataclass
 class OnlineCalibrationTrigger:
     """
     Trigger conditions for online re-calibration.
 
     Defines the criteria that must be met for the online calibrator to
-    automatically start a new optimization process.
+    automatically start a new optimization process. Two modes exist:
+
+    * ``"fixed"``: the prediction variance is compared with the fixed
+      ``variance_threshold``.
+    * ``"relative"``: the deviation between model and measurement over the last
+      ``monitor_days`` is compared with the same quantity measured right after
+      the last calibration. The checks within the first ``reference_days`` after
+      a calibration form the reference (mean and scatter of their deviations);
+      afterwards the deviation must stay below
+      ``max(factor * reference, reference + z * spread)``. No absolute value is
+      needed. The plant handed to the calibrator must be in the state it had at
+      the start of the monitored window, as the simulation starts from it.
 
     Attributes:
         variance_threshold (float): Trigger when prediction variance exceeds this value (0-1).
@@ -31,6 +55,11 @@ class OnlineCalibrationTrigger:
         residual_threshold (Optional[float]): Trigger when absolute residual exceeds this value.
         consecutive_violations (int): Number of consecutive threshold violations required.
         enabled (bool): Whether automatic triggering is enabled.
+        mode (str): ``"fixed"`` or ``"relative"``.
+        reference_days (float): Days after a calibration that form the reference (relative mode).
+        monitor_days (float): Length of the window whose deviation is checked (relative mode).
+        factor (float): The deviation may grow to this multiple of the reference (relative mode).
+        z (float): Or to ``z`` reference spreads above the reference, whichever is larger.
     """
 
     variance_threshold: float = 0.15
@@ -38,6 +67,21 @@ class OnlineCalibrationTrigger:
     residual_threshold: float | None = None
     consecutive_violations: int = 3
     enabled: bool = True
+    mode: str = "fixed"
+    reference_days: float = 7.0
+    monitor_days: float = 2.0
+    factor: float = 1.5
+    z: float = 3.0
+
+    def __post_init__(self) -> None:
+        if self.mode not in ("fixed", "relative"):
+            raise ValueError(f"Unknown trigger mode '{self.mode}'; use 'fixed' or 'relative'.")
+        if self.reference_days <= 0.0 or self.monitor_days <= 0.0:
+            raise ValueError("reference_days and monitor_days must be positive.")
+        if self.factor < 1.0:
+            raise ValueError(f"factor must be at least 1.0, got {self.factor}.")
+        if self.z < 0.0:
+            raise ValueError(f"z must not be negative, got {self.z}.")
 
 
 @dataclass
@@ -54,6 +98,8 @@ class ParameterChangeHistory:
         objective_value (float): The final value of the objective function.
         variance (float): The prediction variance at the time of trigger.
         success (bool): Whether the optimization was successful.
+        reference_deviation (Optional[float]): Reference deviation of the relative trigger, if any.
+        current_deviation (Optional[float]): Deviation that triggered the calibration, if any.
     """
 
     timestamp: datetime
@@ -62,6 +108,8 @@ class ParameterChangeHistory:
     objective_value: float
     variance: float
     success: bool
+    reference_deviation: float | None = None
+    current_deviation: float | None = None
 
 
 @dataclass
@@ -77,6 +125,13 @@ class OnlineState:
         current_variance (float): Most recently calculated prediction variance.
         parameter_history (List[ParameterChangeHistory]): Log of past parameter updates.
         total_calibrations (int): Total number of calibrations performed.
+        reference_start (Optional[datetime]): Start of the reference period (relative trigger).
+        reference_samples (List[float]): Deviations of the checks within the reference period.
+        reference_deviation (Optional[float]): Mean of the reference samples, once the period is over.
+        reference_spread (Optional[float]): Scatter of the reference samples.
+        reference_complete_at (Optional[datetime]): When the reference period was closed.
+        current_deviation (float): Most recently calculated deviation (relative trigger).
+        deviation_history (List[Tuple[datetime, float]]): Deviation per check, for plots and logs.
     """
 
     last_calibration_time: datetime | None = None
@@ -84,6 +139,51 @@ class OnlineState:
     current_variance: float = 0.0
     parameter_history: list[ParameterChangeHistory] = field(default_factory=list)
     total_calibrations: int = 0
+    reference_start: datetime | None = None
+    reference_samples: list[float] = field(default_factory=list)
+    reference_deviation: float | None = None
+    reference_spread: float | None = None
+    reference_complete_at: datetime | None = None
+    current_deviation: float = 0.0
+    deviation_history: list[tuple[datetime, float]] = field(default_factory=list)
+
+    def reset_reference(self, at: datetime) -> None:
+        """Forget the reference and start collecting a new one from ``at``.
+
+        Args:
+            at: Start of the new reference period, usually the end of the data a
+                calibration was fitted on.
+        """
+        self.reference_start = at
+        self.reference_samples = []
+        self.reference_deviation = None
+        self.reference_spread = None
+        self.reference_complete_at = None
+        self.consecutive_violations = 0
+
+    def reference_snapshot(self) -> tuple[Any, ...]:
+        """The reference as a tuple, to restore it after a rejected calibration."""
+        return (
+            self.reference_start,
+            list(self.reference_samples),
+            self.reference_deviation,
+            self.reference_spread,
+            self.reference_complete_at,
+        )
+
+    def restore_reference(self, snapshot: tuple[Any, ...]) -> None:
+        """Put back a reference taken with :meth:`reference_snapshot`.
+
+        Args:
+            snapshot: The tuple :meth:`reference_snapshot` returned.
+        """
+        (
+            self.reference_start,
+            self.reference_samples,
+            self.reference_deviation,
+            self.reference_spread,
+            self.reference_complete_at,
+        ) = snapshot
 
 
 class OnlineCalibrator(BaseCalibrator):
@@ -98,6 +198,10 @@ class OnlineCalibrator(BaseCalibrator):
         plant (Any): The PyADM1ODE plant model to calibrate.
         verbose (bool): Whether to enable verbose logging. Defaults to True.
         parameter_bounds (Optional[ParameterBounds]): Custom parameter bounds manager.
+        time_varying_feed (bool): Apply the feed hour by hour instead of its mean.
+        trigger (Optional[OnlineCalibrationTrigger]): Trigger settings; defaults to the fixed mode.
+        state (Optional[OnlineState]): A state to continue from, so a replay that
+            rebuilds the calibrator on a saved plant state keeps its reference.
     """
 
     def __init__(
@@ -106,12 +210,14 @@ class OnlineCalibrator(BaseCalibrator):
         verbose: bool = True,
         parameter_bounds: ParameterBounds | None = None,
         time_varying_feed: bool = False,
+        trigger: OnlineCalibrationTrigger | None = None,
+        state: OnlineState | None = None,
     ):
         super().__init__(plant, verbose, time_varying_feed=time_varying_feed)
         self.parameter_bounds: ParameterBounds = parameter_bounds or create_default_bounds()
         self.validator: CalibrationValidator = CalibrationValidator(plant, verbose=False, time_varying_feed=time_varying_feed)
-        self.trigger: OnlineCalibrationTrigger = OnlineCalibrationTrigger()
-        self.state: OnlineState = OnlineState()
+        self.trigger: OnlineCalibrationTrigger = trigger or OnlineCalibrationTrigger()
+        self.state: OnlineState = state or OnlineState()
 
     def calibrate(
         self,
@@ -126,10 +232,15 @@ class OnlineCalibrator(BaseCalibrator):
         objectives: list[str] | None = None,
         weights: dict[str, float] | None = None,
         use_constraints: bool = True,
+        trigger_reason: str | None = None,
         **kwargs: Any,
     ) -> CalibrationResult:
         """
         Perform online re-calibration with bounded parameter adjustments.
+
+        In the relative trigger mode the calibration time is taken from the end
+        of the data, not from the wall clock, and the reference of the trigger is
+        reset: the days after this calibration form the new reference.
 
         Args:
             measurements (MeasurementData): Recent measurement data window.
@@ -143,6 +254,8 @@ class OnlineCalibrator(BaseCalibrator):
             objectives (Optional[List[str]]): List of outputs to match (e.g., ['Q_ch4']).
             weights (Optional[Dict[str, float]]): Objective weights for multi-objective cost.
             use_constraints (bool): Whether to apply parameter box constraints.
+            trigger_reason (Optional[str]): Why this calibration runs, stored in the
+                history. ``None`` derives it from the variance threshold.
             **kwargs (Any): Extra settings passed to the optimizer.
 
         Returns:
@@ -218,15 +331,25 @@ class OnlineCalibrator(BaseCalibrator):
             validation_metrics = {f"{obj}_{k}": float(getattr(m, k)) for obj, m in val_res.items() for k in ["rmse", "r2"]}
 
         self.state.total_calibrations += 1
-        self.state.last_calibration_time = datetime.now(timezone.utc)
+        now = self._now(windowed_data)
+        self.state.last_calibration_time = now
+        drift = trigger_reason == "drift"
+        reference_deviation = self.state.reference_deviation if drift else None
+        current_deviation = self.state.current_deviation if drift else None
+        if self.trigger.mode == "relative":
+            self.state.reset_reference(now)
 
+        if trigger_reason is None:
+            trigger_reason = "variance_threshold" if current_variance > variance_threshold else "manual"
         history_entry = ParameterChangeHistory(
-            timestamp=datetime.now(timezone.utc),
+            timestamp=now,
             parameters=opt_result.parameter_dict.copy(),
-            trigger_reason="variance_threshold" if current_variance > variance_threshold else "manual",
+            trigger_reason=trigger_reason,
             objective_value=float(opt_result.fun),
             variance=float(current_variance),
             success=bool(opt_result.success),
+            reference_deviation=reference_deviation,
+            current_deviation=current_deviation,
         )
         self.state.parameter_history.append(history_entry)
 
@@ -243,7 +366,10 @@ class OnlineCalibrator(BaseCalibrator):
         )
 
     def should_recalibrate(
-        self, recent_measurements: MeasurementData, objectives: list[str] | None = None
+        self,
+        recent_measurements: MeasurementData,
+        objectives: list[str] | None = None,
+        current_parameters: dict[str, float] | None = None,
     ) -> tuple[bool, str]:
         """
         Check if re-calibration should be triggered based on prediction error.
@@ -251,6 +377,8 @@ class OnlineCalibrator(BaseCalibrator):
         Args:
             recent_measurements (MeasurementData): Recent plant data.
             objectives (Optional[List[str]]): Variables to monitor for error.
+            current_parameters (Optional[Dict[str, float]]): Parameters the plant
+                runs with. ``None`` reads them from the plant.
 
         Returns:
             Tuple[bool, str]: (should_recalibrate, reason_string).
@@ -260,13 +388,18 @@ class OnlineCalibrator(BaseCalibrator):
 
         if objectives is None:
             objectives = ["Q_ch4", "pH"]
+        if current_parameters is None:
+            current_parameters = self._get_current_parameters()
+
+        if self.trigger.mode == "relative":
+            return self._should_recalibrate_relative(recent_measurements, objectives, current_parameters)
 
         if self.state.last_calibration_time:
             hours = (datetime.now(timezone.utc) - self.state.last_calibration_time).total_seconds() / 3600
             if hours < self.trigger.time_threshold:
                 return False, f"Too soon since last calibration ({hours:.1f}h)"
 
-        variance = self._calculate_prediction_variance(recent_measurements, self._get_current_parameters(), objectives)
+        variance = self._calculate_prediction_variance(recent_measurements, current_parameters, objectives)
         self.state.current_variance = variance
 
         if variance > self.trigger.variance_threshold:
@@ -277,6 +410,145 @@ class OnlineCalibrator(BaseCalibrator):
             self.state.consecutive_violations = 0
 
         return False, "Prediction within accuracy threshold"
+
+    def _should_recalibrate_relative(
+        self, measurements: MeasurementData, objectives: list[str], parameters: dict[str, float]
+    ) -> tuple[bool, str]:
+        """
+        Relative drift check: compare today's deviation with the one after the last calibration.
+
+        Every check computes the deviation over the last ``monitor_days``. Checks
+        within the reference period, whose window lies inside it, are collected;
+        when the period is over their mean and scatter become the reference. Time
+        is read from the data, so the check works on recorded data as well as
+        live. Without a calibration so far, the reference period starts at the
+        first timestamp of ``measurements``.
+
+        Args:
+            measurements (MeasurementData): Plant data up to now.
+            objectives (List[str]): Variables to compare.
+            parameters (Dict[str, float]): Parameters the plant runs with.
+
+        Returns:
+            Tuple[bool, str]: (should_recalibrate, reason_string).
+        """
+        trig, st = self.trigger, self.state
+        now = self._now(measurements)
+        if st.reference_start is None:
+            st.reference_start = _to_datetime(measurements.data.index[0])
+
+        deviation = self._deviation(self._extract_time_window(measurements, trig.monitor_days), parameters, objectives)
+        st.current_deviation = deviation
+        st.deviation_history.append((now, deviation))
+        if np.isnan(deviation):
+            return False, "Deviation could not be computed"
+
+        if st.reference_deviation is None:
+            end = st.reference_start + timedelta(days=trig.reference_days)
+            if now < end:
+                if now >= st.reference_start + timedelta(days=trig.monitor_days):
+                    st.reference_samples.append(deviation)
+                elapsed = (now - st.reference_start).total_seconds() / 86400.0
+                return False, (
+                    f"Collecting reference ({elapsed:.1f} of {trig.reference_days:g} d, "
+                    f"{len(st.reference_samples)} samples)"
+                )
+            samples = st.reference_samples or [deviation]
+            st.reference_deviation = float(np.mean(samples))
+            st.reference_spread = float(np.std(samples))
+            st.reference_complete_at = now
+
+        if st.last_calibration_time is not None:
+            hours = (now - st.last_calibration_time).total_seconds() / 3600.0
+            if hours < trig.time_threshold:
+                return False, f"Too soon since last calibration ({hours:.1f}h)"
+
+        reference, spread = st.reference_deviation, st.reference_spread or 0.0
+        limit = max(trig.factor * reference, reference + trig.z * spread)
+        if deviation > limit:
+            st.consecutive_violations += 1
+            if st.consecutive_violations >= trig.consecutive_violations:
+                return True, (
+                    f"Deviation {deviation:.4f} > {limit:.4f} (reference {reference:.4f}) "
+                    f"for {st.consecutive_violations} checks"
+                )
+            return False, (
+                f"Deviation {deviation:.4f} > {limit:.4f}, violation "
+                f"{st.consecutive_violations} of {trig.consecutive_violations}"
+            )
+        st.consecutive_violations = 0
+        return False, f"Deviation {deviation:.4f} within {limit:.4f} (reference {reference:.4f})"
+
+    def check_and_calibrate(
+        self,
+        measurements: MeasurementData,
+        parameters: list[str] | None = None,
+        objectives: list[str] | None = None,
+        require_improvement: bool = True,
+        **calibrate_kwargs: Any,
+    ) -> CalibrationResult | None:
+        """
+        Run the trigger and, if it fires, re-calibrate and apply the result.
+
+        One call per new batch of data. The result is applied to the plant only
+        if the optimiser converged and, with ``require_improvement``, the
+        deviation on the fitted window got smaller. A rejected result leaves the
+        parameters and the trigger's reference as they were. The plant's state
+        has to match the start of the windows, so pass ``time_window`` equal to
+        ``trigger.monitor_days`` or run the two steps yourself (see notebook 06).
+
+        Args:
+            measurements (MeasurementData): Plant data up to now.
+            parameters (Optional[List[str]]): Parameters to adjust; see :meth:`calibrate`.
+            objectives (Optional[List[str]]): Variables to compare and to fit.
+            require_improvement (bool): Reject a result that does not reduce the deviation.
+            **calibrate_kwargs (Any): Passed on to :meth:`calibrate` (``current_parameters``,
+                ``time_window``, ``max_parameter_change``, ``method``, ...).
+
+        Returns:
+            Optional[CalibrationResult]: ``None`` when nothing was triggered,
+            otherwise the result; ``result.success`` tells whether it was applied,
+            ``result.validation_metrics`` holds ``deviation_before`` and
+            ``deviation_after``.
+        """
+        if objectives is None:
+            objectives = ["Q_ch4", "pH"]
+        current = calibrate_kwargs.pop("current_parameters", None) or self._get_current_parameters()
+        should, reason = self.should_recalibrate(measurements, objectives, current)
+        if not should:
+            return None
+        if self.verbose:
+            print(f"Re-calibration triggered: {reason}")
+
+        window = self._extract_time_window(measurements, calibrate_kwargs.get("time_window", 7))
+        before = self._deviation(window, current, objectives)
+        saved = self.state.reference_snapshot()
+
+        result = self.calibrate(
+            measurements,
+            parameters=parameters,
+            current_parameters=current,
+            objectives=objectives,
+            trigger_reason="drift" if self.trigger.mode == "relative" else "variance_threshold",
+            **calibrate_kwargs,
+        )
+        after = self._deviation(window, result.parameters, objectives) if result.success else float("nan")
+        result.validation_metrics["deviation_before"] = float(before)
+        result.validation_metrics["deviation_after"] = float(after)
+
+        accepted = result.success and (not require_improvement or after < before)
+        if accepted:
+            self.apply_calibration(result)
+            return result
+
+        if result.success:
+            result.success = False
+            result.message = f"Rejected: deviation {before:.4f} -> {after:.4f} is no improvement; {result.message}"
+        self.state.parameter_history[-1].success = False
+        if self.trigger.mode == "relative":
+            # The plant keeps its parameters, so the old reference still describes it.
+            self.state.restore_reference(saved)
+        return result
 
     def apply_calibration(self, result: CalibrationResult) -> None:
         """
@@ -289,19 +561,104 @@ class OnlineCalibrator(BaseCalibrator):
             if component.component_type.value == "digester":
                 component.apply_calibration_parameters(result.parameters)
 
-    def _extract_time_window(self, measurements: MeasurementData, window_days: int) -> MeasurementData:
+    def _extract_time_window(self, measurements: MeasurementData, window_days: float) -> MeasurementData:
         """
         Extract a recent time window from the measurement dataset.
 
         Args:
             measurements (MeasurementData): Full dataset.
-            window_days (int): Number of days to extract from the end.
+            window_days (float): Number of days to extract from the end.
 
         Returns:
-            MeasurementData: The subset of data within the window.
+            MeasurementData: The rows after ``last - window_days`` up to the last row,
+            so an hourly record gives exactly ``24 * window_days`` rows.
         """
-        last_time = measurements.data.index[-1]
-        return measurements.get_time_window(last_time - timedelta(days=window_days), last_time)
+        start = measurements.data.index[-1] - timedelta(days=window_days)
+        return MeasurementData(
+            measurements.data[measurements.data.index > start].copy(), metadata=measurements.metadata.copy()
+        )
+
+    def _now(self, measurements: MeasurementData) -> datetime:
+        """
+        The current time of a check: the data's last timestamp in relative mode, else the clock.
+
+        Args:
+            measurements (MeasurementData): Data of the check or calibration.
+
+        Returns:
+            datetime: Time to stamp the state with.
+        """
+        if self.trigger.mode == "relative":
+            return _to_datetime(measurements.data.index[-1])
+        return datetime.now(timezone.utc)
+
+    def _residual_pairs(
+        self, measurements: MeasurementData, parameters: dict[str, float], objectives: list[str]
+    ) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+        """
+        Simulate once and pair measured with modelled values per objective.
+
+        Args:
+            measurements (MeasurementData): Window to simulate.
+            parameters (Dict[str, float]): Parameters to simulate with.
+            objectives (List[str]): Variables to compare.
+
+        Returns:
+            Dict[str, Tuple[np.ndarray, np.ndarray]]: ``objective -> (measured, modelled)``,
+            cut to a common length; empty if the simulation failed.
+        """
+        try:
+            outputs = self.simulator.simulate_with_parameters(parameters, measurements)
+        except Exception as exc:  # noqa: BLE001 - a failed simulation must not break the trigger check
+            if self.verbose:
+                print(f"Deviation estimate failed: {exc}")
+            return {}
+        pairs: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        for obj in objectives:
+            if obj not in outputs or obj not in measurements.data.columns:
+                continue
+            m = np.asarray(measurements.get_measurement(obj).values, dtype=float)
+            s = np.atleast_1d(np.asarray(outputs[obj], dtype=float))
+            n = min(len(m), len(s))
+            pairs[obj] = (m[:n], s[:n])
+        return pairs
+
+    @staticmethod
+    def _nrmse(measured: np.ndarray, modelled: np.ndarray) -> float:
+        """
+        Root mean square of the residual relative to the mean measured magnitude.
+
+        Unlike a standard deviation this keeps a constant offset, which is how a
+        drifted parameter shows up.
+
+        Args:
+            measured (np.ndarray): Measured values.
+            modelled (np.ndarray): Modelled values of the same length.
+
+        Returns:
+            float: Normalised RMSE; ``nan`` without a valid pair.
+        """
+        valid = ~(np.isnan(measured) | np.isnan(modelled))
+        if not np.any(valid):
+            return float("nan")
+        residual = measured[valid] - modelled[valid]
+        return float(np.sqrt(np.mean(residual**2)) / (np.mean(np.abs(measured[valid])) + 1e-10))
+
+    def _deviation(self, measurements: MeasurementData, parameters: dict[str, float], objectives: list[str]) -> float:
+        """
+        Deviation between model and measurement over one window, mean over the objectives.
+
+        Args:
+            measurements (MeasurementData): Window to compare.
+            parameters (Dict[str, float]): Parameters to simulate with.
+            objectives (List[str]): Variables to compare.
+
+        Returns:
+            float: Mean normalised RMSE; ``nan`` if nothing could be compared.
+        """
+        values = [self._nrmse(m, s) for m, s in self._residual_pairs(measurements, parameters, objectives).values()]
+        values = [v for v in values if not np.isnan(v)]
+        return float(np.mean(values)) if values else float("nan")
 
     def _calculate_prediction_variance(
         self, measurements: MeasurementData, parameters: dict[str, float], objectives: list[str]

@@ -88,6 +88,70 @@ if needed:
 `should_recalibrate` returns a pair, the decision and the reason for it. Testing the pair itself is
 always true.
 
+### Relative drift trigger
+
+The fixed threshold above has to fit the plant and its sensors. The relative mode needs no such
+number: the deviation measured **right after a calibration** is the reference, and a recalibration
+is due when the deviation later grows well beyond it and stays there.
+
+- **Deviation**: RMSE of measurement minus model, divided by the mean measured value, averaged over
+  the objectives. The RMSE keeps a constant offset, which is what a drifted parameter produces; a
+  standard deviation would hide it.
+- **Reference**: every check computes the deviation over the last `monitor_days`. The checks within
+  the first `reference_days` after a calibration are collected; their mean `μ` and scatter `σ` are
+  the reference. Until then nothing fires.
+- **Condition**: the deviation exceeds `max(factor · μ, μ + z · σ)` on `consecutive_violations`
+  checks in a row; a check below the threshold resets the count. The second term keeps a very good
+  reference from firing on noise alone. "In a row" counts calls of `should_recalibrate`, so check
+  about once a day: with hourly checks three violations are three hours, not three days.
+- **After a rejected attempt** (no improvement, parameters kept) the reference stays, and
+  `time_threshold` hours have to pass before the trigger may fire again. After an applied
+  calibration the new reference period is always longer than that, so the rule plays no role there.
+- **Time** is read from the data's last timestamp, not from the clock, so the trigger runs on
+  recorded data exactly as it does live.
+
+```python
+from pyadm1ode_calibration import OnlineCalibrator
+from pyadm1ode_calibration.calibration.methods.online import OnlineCalibrationTrigger
+
+trigger = OnlineCalibrationTrigger(
+    mode="relative",
+    reference_days=7.0,      # checks in the first week after a calibration form the reference
+    monitor_days=2.0,        # deviation of the last two days is what gets compared
+    factor=1.5,              # ... and may grow to 1.5 times the reference
+    z=3.0,                   # or to 3 reference scatters above it, whichever is larger
+    consecutive_violations=3,
+    time_threshold=24.0,
+)
+calibrator = OnlineCalibrator(plant, trigger=trigger)
+
+# once per new batch of data
+result = calibrator.check_and_calibrate(
+    recent_data,
+    parameters=["k_hyd_ch"],
+    objectives=["Q_gas"],
+    current_parameters={"k_hyd_ch": 2.0},
+    time_window=2,                           # fit the same window the trigger watched
+    max_parameter_change=0.20,
+)
+if result is None:
+    pass                                     # nothing triggered
+elif result.success:
+    pass                                     # applied; the reference starts over
+else:
+    print(result.message)                    # rejected: no improvement, parameters kept
+```
+
+`check_and_calibrate` applies a result only when the deviation on the fitted window got smaller
+(`require_improvement=True`); a rejected attempt keeps the parameters and the reference, but counts
+for `time_threshold`. `result.validation_metrics` carries `deviation_before` and `deviation_after`,
+`calibrator.state.deviation_history` every check.
+
+The simulation starts from the state of the plant object, so that state must match the start of the
+monitored window. Live, that is the twin that runs alongside the plant. In a replay with saved states,
+rebuild the calibrator on the saved copy and hand over `trigger` and `state`, then call
+`should_recalibrate` and `calibrate` separately with the right copy each; notebook 06 does that.
+
 ## Validation
 
 With a `validation_split`, metrics for the held-out part land in `result.validation_metrics`:

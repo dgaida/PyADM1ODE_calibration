@@ -68,6 +68,22 @@ class Calibrator:
         """
         return self.online_calibrator.calibrate(measurements, parameters, **kwargs)
 
+    def check_and_calibrate(
+        self, measurements: "MeasurementData", parameters: list[str] | None = None, **kwargs: Any
+    ) -> CalibrationResult | None:
+        """
+        Re-calibrate only when the online trigger fires, and apply the result.
+
+        Args:
+            measurements: Plant data up to now.
+            parameters: Parameters to adjust; ``None`` repeats the last calibration's.
+            **kwargs: Additional settings for :meth:`OnlineCalibrator.check_and_calibrate`.
+
+        Returns:
+            Optional[CalibrationResult]: ``None`` when nothing was triggered.
+        """
+        return self.online_calibrator.check_and_calibrate(measurements, parameters, **kwargs)
+
     def apply_calibration(self, result: CalibrationResult) -> None:
         """
         Apply calibration results to the plant model.

@@ -37,7 +37,7 @@ PyADM1ODE_calibration provides a complete calibration framework for [PyADM1ODE](
 ### 🎯 Calibration Methods
 
 - **Initial calibration** from 7-30 days of stable operation data  
-- **Online re-calibration** with variance-based triggering  
+- **Online re-calibration** with a fixed variance threshold or a relative drift trigger that learns its reference after each calibration  
 - **Bounded parameter updates** to prevent unrealistic drift  
 - **Substrate-dependent parameters** (k_dis, k_hyd_*, k_m_*)  
 - **Yield coefficients and kinetic parameters** (Y_*, K_S_*)  
@@ -169,17 +169,16 @@ from pyadm1ode_calibration.calibration import OnlineCalibrator
 # Create online calibrator
 calibrator = OnlineCalibrator(plant, verbose=True)
 
-# Configure trigger conditions
-calibrator.set_trigger(
-    variance_threshold=0.15,      # Trigger at 15% variance
-    time_threshold=24.0,          # Min 24h between calibrations
-    consecutive_violations=3      # Require 3 consecutive violations
-)
+# Configure trigger conditions (fixed threshold)
+calibrator.trigger.variance_threshold = 0.15    # Trigger at 15% relative deviation
+calibrator.trigger.time_threshold = 24.0        # Min 24h between calibrations
+calibrator.trigger.consecutive_violations = 3   # Require 3 consecutive violations
 
 # Monitor and re-calibrate when needed
 recent_data = MeasurementData.from_csv("recent_measurements.csv")
 
-if calibrator.should_recalibrate(recent_data):
+needed, reason = calibrator.should_recalibrate(recent_data)
+if needed:
     result = calibrator.calibrate(
         measurements=recent_data,
         parameters=["k_dis", "Y_su"],
@@ -190,6 +189,22 @@ if calibrator.should_recalibrate(recent_data):
 
     if result.success:
         calibrator.apply_calibration(result)
+```
+
+Without a threshold that fits the plant, let the trigger learn it: in the **relative** mode the
+deviation measured in the week after a calibration is the reference, and a recalibration runs when
+the deviation grows well beyond it for several checks in a row.
+
+```python
+from pyadm1ode_calibration.calibration.methods.online import OnlineCalibrationTrigger
+
+trigger = OnlineCalibrationTrigger(mode="relative", reference_days=7.0, monitor_days=2.0)
+calibrator = OnlineCalibrator(plant, trigger=trigger)
+
+# once per new batch of data: check, fit and apply only if the fit is an improvement
+result = calibrator.check_and_calibrate(
+    recent_data, parameters=["k_dis"], objectives=["Q_gas"], time_window=2
+)
 ```
 
 ### Database Integration

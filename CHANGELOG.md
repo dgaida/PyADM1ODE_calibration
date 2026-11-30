@@ -8,10 +8,13 @@ All notable changes to this project will be documented in this file.
 - Differential evolution can draw its initial population around the start point (`init_sigma`) and skip the unbudgeted polish step (`polish=False`)  
 - Nelder-Mead accepts `initial_simplex_scale`; L-BFGS-B and SLSQP accept a finite-difference step `eps` and an exact gradient `jac`  
 - Optional dependency groups `cmaes`, `bobyqa`, `dfols` and `optimizers`  
+- Relative drift trigger for `OnlineCalibrator` (`OnlineCalibrationTrigger(mode="relative")`): the deviation in the first `reference_days` after a calibration is the reference, a recalibration is due when the deviation over the last `monitor_days` exceeds `max(factor · μ, μ + z · σ)` for several checks in a row; no fixed threshold. Time is read from the data, so the trigger runs on recorded data  
+- `OnlineCalibrator.check_and_calibrate` runs the check, the fit and the acceptance (only an improving fit is applied) in one call; `should_recalibrate` and `calibrate` take `current_parameters` and `trigger_reason`, the calibrator takes `trigger` and `state` to continue from  
 
 ### Documentation  
+- Online recalibration page (German and English): the relative drift trigger  
+- Notebook 06 (online recalibration) rebuilt as a running plant with a digital twin: the simulated measurements are generated apart from the algorithm, the twin is calibrated on the last four days, checked daily by the relative trigger while `k_dis_PS` drifts, and recalibrated when the trigger fires; one round, one figure  
 - Slide "How calibration works" on the architecture page (optimization loop), in German and English; moved here from the PyADM1ODE_estimate docs  
-- Notebook 06 (online recalibration) rebuilt as a running plant with a digital twin: calibrate on the last four days, check the twin while the plant stays put, let `k_dis_PF` drift, recalibrate; three rounds, one figure  
 
 ## [0.1.2] - 2026-02-21
 
