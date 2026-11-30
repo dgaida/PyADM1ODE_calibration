@@ -1717,20 +1717,20 @@ always true.</p>
 number: the deviation measured <strong>right after a calibration</strong> is the reference, and a recalibration
 is due when the deviation later grows well beyond it and stays there.</p>
 <ul>
-<li><strong>Deviation</strong>: RMSE of measurement minus model, divided by the mean measured value, averaged over
+<li><strong>Deviation</strong>: RMSE of measurement minus model, divided by the mean measured value, averaged over<br />
   the objectives. The RMSE keeps a constant offset, which is what a drifted parameter produces; a
-  standard deviation would hide it.</li>
-<li><strong>Reference</strong>: every check computes the deviation over the last <code>monitor_days</code>. The checks within
+  standard deviation would hide it.  </li>
+<li><strong>Reference</strong>: every check computes the deviation over the last <code>monitor_days</code>. The checks within<br />
   the first <code>reference_days</code> after a calibration are collected; their mean <code>μ</code> and scatter <code>σ</code> are
-  the reference. Until then nothing fires.</li>
-<li><strong>Condition</strong>: the deviation exceeds <code>max(factor · μ, μ + z · σ)</code> on <code>consecutive_violations</code>
+  the reference. Until then nothing fires.  </li>
+<li><strong>Condition</strong>: the deviation exceeds <code>max(factor · μ, μ + z · σ)</code> on <code>consecutive_violations</code><br />
   checks in a row; a check below the threshold resets the count. The second term keeps a very good
   reference from firing on noise alone. "In a row" counts calls of <code>should_recalibrate</code>, so check
-  about once a day: with hourly checks three violations are three hours, not three days.</li>
-<li><strong>After a rejected attempt</strong> (no improvement, parameters kept) the reference stays, and
-  <code>time_threshold</code> hours have to pass before the trigger may fire again. After an applied
-  calibration the new reference period is always longer than that, so the rule plays no role there.</li>
-<li><strong>Time</strong> is read from the data's last timestamp, not from the clock, so the trigger runs on
+  about once a day: with hourly checks three violations are three hours, not three days.  </li>
+<li><strong>After a rejected attempt</strong> (no improvement, parameters kept) the reference stays, and<br />
+<code>time_threshold</code> hours have to pass before the trigger may fire again. After an applied
+  calibration the new reference period is always longer than that, so the rule plays no role there.  </li>
+<li><strong>Time</strong> is read from the data's last timestamp, not from the clock, so the trigger runs on<br />
   recorded data exactly as it does live.</li>
 </ul>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyadm1ode_calibration</span><span class="w"> </span><span class="kn">import</span> <span class="n">OnlineCalibrator</span>
