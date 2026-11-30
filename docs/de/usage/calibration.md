@@ -95,22 +95,22 @@ Die feste Schwelle oben muss zur Anlage und ihren Sensoren passen. Der relative 
 solche Zahl: Die Abweichung **direkt nach einer Kalibrierung** ist die Referenz, und eine
 Rekalibrierung ist fällig, wenn die Abweichung später deutlich darüber liegt und dort bleibt.
 
-- **Abweichung**: RMSE von Messung minus Modell, geteilt durch den Mittelwert der Messung, gemittelt
+- **Abweichung**: RMSE von Messung minus Modell, geteilt durch den Mittelwert der Messung, gemittelt  
   über die Zielgrößen. Der RMSE behält einen konstanten Offset, und genau so zeigt sich ein
-  verstellter Parameter; eine Standardabweichung würde ihn verstecken.
-- **Referenz**: Jede Prüfung berechnet die Abweichung über die letzten `monitor_days`. Die Prüfungen
+  verstellter Parameter; eine Standardabweichung würde ihn verstecken.  
+- **Referenz**: Jede Prüfung berechnet die Abweichung über die letzten `monitor_days`. Die Prüfungen  
   in den ersten `reference_days` nach einer Kalibrierung werden gesammelt; ihr Mittel `μ` und ihre
-  Streuung `σ` sind die Referenz. Bis dahin löst nichts aus.
-- **Bedingung**: Die Abweichung liegt bei `consecutive_violations` Prüfungen in Folge über
+  Streuung `σ` sind die Referenz. Bis dahin löst nichts aus.  
+- **Bedingung**: Die Abweichung liegt bei `consecutive_violations` Prüfungen in Folge über  
   `max(factor · μ, μ + z · σ)`; eine Prüfung darunter setzt den Zähler zurück. Der zweite Term
   verhindert, dass eine sehr gute Referenz schon bei Rauschen auslöst. „In Folge“ zählt Aufrufe von
   `should_recalibrate`, also etwa einmal am Tag prüfen: Bei stündlichen Prüfungen wären drei
-  Verstöße drei Stunden, nicht drei Tage.
-- **Nach einem verworfenen Versuch** (keine Verbesserung, Parameter bleiben) bleibt die Referenz
+  Verstöße drei Stunden, nicht drei Tage.  
+- **Nach einem verworfenen Versuch** (keine Verbesserung, Parameter bleiben) bleibt die Referenz  
   stehen, und erst nach `time_threshold` Stunden darf der Trigger wieder auslösen. Nach einer
   übernommenen Kalibrierung ist die neue Referenzphase immer länger, dort spielt die Regel keine
-  Rolle.
-- **Zeit** kommt aus dem letzten Zeitstempel der Daten, nicht von der Uhr. So läuft der Trigger auf
+  Rolle.  
+- **Zeit** kommt aus dem letzten Zeitstempel der Daten, nicht von der Uhr. So läuft der Trigger auf  
   aufgezeichneten Daten genauso wie im Betrieb.
 
 ```python

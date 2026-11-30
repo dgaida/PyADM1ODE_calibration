@@ -94,20 +94,20 @@ The fixed threshold above has to fit the plant and its sensors. The relative mod
 number: the deviation measured **right after a calibration** is the reference, and a recalibration
 is due when the deviation later grows well beyond it and stays there.
 
-- **Deviation**: RMSE of measurement minus model, divided by the mean measured value, averaged over
+- **Deviation**: RMSE of measurement minus model, divided by the mean measured value, averaged over  
   the objectives. The RMSE keeps a constant offset, which is what a drifted parameter produces; a
-  standard deviation would hide it.
-- **Reference**: every check computes the deviation over the last `monitor_days`. The checks within
+  standard deviation would hide it.  
+- **Reference**: every check computes the deviation over the last `monitor_days`. The checks within  
   the first `reference_days` after a calibration are collected; their mean `μ` and scatter `σ` are
-  the reference. Until then nothing fires.
-- **Condition**: the deviation exceeds `max(factor · μ, μ + z · σ)` on `consecutive_violations`
+  the reference. Until then nothing fires.  
+- **Condition**: the deviation exceeds `max(factor · μ, μ + z · σ)` on `consecutive_violations`  
   checks in a row; a check below the threshold resets the count. The second term keeps a very good
   reference from firing on noise alone. "In a row" counts calls of `should_recalibrate`, so check
-  about once a day: with hourly checks three violations are three hours, not three days.
-- **After a rejected attempt** (no improvement, parameters kept) the reference stays, and
+  about once a day: with hourly checks three violations are three hours, not three days.  
+- **After a rejected attempt** (no improvement, parameters kept) the reference stays, and  
   `time_threshold` hours have to pass before the trigger may fire again. After an applied
-  calibration the new reference period is always longer than that, so the rule plays no role there.
-- **Time** is read from the data's last timestamp, not from the clock, so the trigger runs on
+  calibration the new reference period is always longer than that, so the rule plays no role there.  
+- **Time** is read from the data's last timestamp, not from the clock, so the trigger runs on  
   recorded data exactly as it does live.
 
 ```python
