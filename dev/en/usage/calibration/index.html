@@ -1053,6 +1053,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Online recalibration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#relative-drift-trigger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Relative drift trigger
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1573,6 +1590,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Online recalibration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#relative-drift-trigger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Relative drift trigger
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1678,6 +1712,65 @@ and warns before the optimizer starts.</p>
 </span></code></pre></div>
 <p><code>should_recalibrate</code> returns a pair, the decision and the reason for it. Testing the pair itself is
 always true.</p>
+<h3 id="relative-drift-trigger">Relative drift trigger<a class="headerlink" href="#relative-drift-trigger" title="Permanent link">&para;</a></h3>
+<p>The fixed threshold above has to fit the plant and its sensors. The relative mode needs no such
+number: the deviation measured <strong>right after a calibration</strong> is the reference, and a recalibration
+is due when the deviation later grows well beyond it and stays there.</p>
+<ul>
+<li><strong>Deviation</strong>: RMSE of measurement minus model, divided by the mean measured value, averaged over
+  the objectives. The RMSE keeps a constant offset, which is what a drifted parameter produces; a
+  standard deviation would hide it.</li>
+<li><strong>Reference</strong>: every check computes the deviation over the last <code>monitor_days</code>. The checks within
+  the first <code>reference_days</code> after a calibration are collected; their mean <code>μ</code> and scatter <code>σ</code> are
+  the reference. Until then nothing fires.</li>
+<li><strong>Condition</strong>: the deviation exceeds <code>max(factor · μ, μ + z · σ)</code> on <code>consecutive_violations</code>
+  checks in a row; a check below the threshold resets the count. The second term keeps a very good
+  reference from firing on noise alone. "In a row" counts calls of <code>should_recalibrate</code>, so check
+  about once a day: with hourly checks three violations are three hours, not three days.</li>
+<li><strong>After a rejected attempt</strong> (no improvement, parameters kept) the reference stays, and
+  <code>time_threshold</code> hours have to pass before the trigger may fire again. After an applied
+  calibration the new reference period is always longer than that, so the rule plays no role there.</li>
+<li><strong>Time</strong> is read from the data's last timestamp, not from the clock, so the trigger runs on
+  recorded data exactly as it does live.</li>
+</ul>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyadm1ode_calibration</span><span class="w"> </span><span class="kn">import</span> <span class="n">OnlineCalibrator</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyadm1ode_calibration.calibration.methods.online</span><span class="w"> </span><span class="kn">import</span> <span class="n">OnlineCalibrationTrigger</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">trigger</span> <span class="o">=</span> <span class="n">OnlineCalibrationTrigger</span><span class="p">(</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">mode</span><span class="o">=</span><span class="s2">"relative"</span><span class="p">,</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">reference_days</span><span class="o">=</span><span class="mf">7.0</span><span class="p">,</span>      <span class="c1"># checks in the first week after a calibration form the reference</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="n">monitor_days</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span>        <span class="c1"># deviation of the last two days is what gets compared</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>    <span class="n">factor</span><span class="o">=</span><span class="mf">1.5</span><span class="p">,</span>              <span class="c1"># ... and may grow to 1.5 times the reference</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>    <span class="n">z</span><span class="o">=</span><span class="mf">3.0</span><span class="p">,</span>                   <span class="c1"># or to 3 reference scatters above it, whichever is larger</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>    <span class="n">consecutive_violations</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>    <span class="n">time_threshold</span><span class="o">=</span><span class="mf">24.0</span><span class="p">,</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="p">)</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="n">calibrator</span> <span class="o">=</span> <span class="n">OnlineCalibrator</span><span class="p">(</span><span class="n">plant</span><span class="p">,</span> <span class="n">trigger</span><span class="o">=</span><span class="n">trigger</span><span class="p">)</span>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>
+</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="c1"># once per new batch of data</span>
+</span><span id="__span-4-16"><a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="n">result</span> <span class="o">=</span> <span class="n">calibrator</span><span class="o">.</span><span class="n">check_and_calibrate</span><span class="p">(</span>
+</span><span id="__span-4-17"><a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a>    <span class="n">recent_data</span><span class="p">,</span>
+</span><span id="__span-4-18"><a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>    <span class="n">parameters</span><span class="o">=</span><span class="p">[</span><span class="s2">"k_hyd_ch"</span><span class="p">],</span>
+</span><span id="__span-4-19"><a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a>    <span class="n">objectives</span><span class="o">=</span><span class="p">[</span><span class="s2">"Q_gas"</span><span class="p">],</span>
+</span><span id="__span-4-20"><a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>    <span class="n">current_parameters</span><span class="o">=</span><span class="p">{</span><span class="s2">"k_hyd_ch"</span><span class="p">:</span> <span class="mf">2.0</span><span class="p">},</span>
+</span><span id="__span-4-21"><a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>    <span class="n">time_window</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>                           <span class="c1"># fit the same window the trigger watched</span>
+</span><span id="__span-4-22"><a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a>    <span class="n">max_parameter_change</span><span class="o">=</span><span class="mf">0.20</span><span class="p">,</span>
+</span><span id="__span-4-23"><a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="p">)</span>
+</span><span id="__span-4-24"><a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="k">if</span> <span class="n">result</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-4-25"><a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a>    <span class="k">pass</span>                                     <span class="c1"># nothing triggered</span>
+</span><span id="__span-4-26"><a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="k">elif</span> <span class="n">result</span><span class="o">.</span><span class="n">success</span><span class="p">:</span>
+</span><span id="__span-4-27"><a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a>    <span class="k">pass</span>                                     <span class="c1"># applied; the reference starts over</span>
+</span><span id="__span-4-28"><a id="__codelineno-4-28" name="__codelineno-4-28" href="#__codelineno-4-28"></a><span class="k">else</span><span class="p">:</span>
+</span><span id="__span-4-29"><a id="__codelineno-4-29" name="__codelineno-4-29" href="#__codelineno-4-29"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">message</span><span class="p">)</span>                    <span class="c1"># rejected: no improvement, parameters kept</span>
+</span></code></pre></div>
+<p><code>check_and_calibrate</code> applies a result only when the deviation on the fitted window got smaller
+(<code>require_improvement=True</code>); a rejected attempt keeps the parameters and the reference, but counts
+for <code>time_threshold</code>. <code>result.validation_metrics</code> carries <code>deviation_before</code> and <code>deviation_after</code>,
+<code>calibrator.state.deviation_history</code> every check.</p>
+<p>The simulation starts from the state of the plant object, so that state must match the start of the
+monitored window. Live, that is the twin that runs alongside the plant. In a replay with saved states,
+rebuild the calibrator on the saved copy and hand over <code>trigger</code> and <code>state</code>, then call
+<code>should_recalibrate</code> and <code>calibrate</code> separately with the right copy each; notebook 06 does that.</p>
 <h2 id="validation">Validation<a class="headerlink" href="#validation" title="Permanent link">&para;</a></h2>
 <p>With a <code>validation_split</code>, metrics for the held-out part land in <code>result.validation_metrics</code>:</p>
 <ul>

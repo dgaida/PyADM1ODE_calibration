@@ -1508,11 +1508,14 @@
 <li>Differential evolution can draw its initial population around the start point (<code>init_sigma</code>) and skip the unbudgeted polish step (<code>polish=False</code>)  </li>
 <li>Nelder-Mead accepts <code>initial_simplex_scale</code>; L-BFGS-B and SLSQP accept a finite-difference step <code>eps</code> and an exact gradient <code>jac</code>  </li>
 <li>Optional dependency groups <code>cmaes</code>, <code>bobyqa</code>, <code>dfols</code> and <code>optimizers</code>  </li>
+<li>Relative drift trigger for <code>OnlineCalibrator</code> (<code>OnlineCalibrationTrigger(mode="relative")</code>): the deviation in the first <code>reference_days</code> after a calibration is the reference, a recalibration is due when the deviation over the last <code>monitor_days</code> exceeds <code>max(factor · μ, μ + z · σ)</code> for several checks in a row; no fixed threshold. Time is read from the data, so the trigger runs on recorded data  </li>
+<li><code>OnlineCalibrator.check_and_calibrate</code> runs the check, the fit and the acceptance (only an improving fit is applied) in one call; <code>should_recalibrate</code> and <code>calibrate</code> take <code>current_parameters</code> and <code>trigger_reason</code>, the calibrator takes <code>trigger</code> and <code>state</code> to continue from  </li>
 </ul>
 <h3 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h3>
 <ul>
+<li>Online recalibration page (German and English): the relative drift trigger  </li>
+<li>Notebook 06 (online recalibration) rebuilt as a running plant with a digital twin: the simulated measurements are generated apart from the algorithm, the twin is calibrated on the last four days, checked daily by the relative trigger while <code>k_dis_PS</code> drifts, and recalibrated when the trigger fires; one round, one figure  </li>
 <li>Slide "How calibration works" on the architecture page (optimization loop), in German and English; moved here from the PyADM1ODE_estimate docs  </li>
-<li>Notebook 06 (online recalibration) rebuilt as a running plant with a digital twin: calibrate on the last four days, check the twin while the plant stays put, let <code>k_dis_PF</code> drift, recalibrate; three rounds, one figure  </li>
 </ul>
 <h2 id="012-2026-02-21">[0.1.2] - 2026-02-21<a class="headerlink" href="#012-2026-02-21" title="Permanent link">&para;</a></h2>
 <h3 id="miscellaneous-tasks">Miscellaneous Tasks<a class="headerlink" href="#miscellaneous-tasks" title="Permanent link">&para;</a></h3>
