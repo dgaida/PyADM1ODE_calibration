@@ -21,8 +21,6 @@ from pyadm1ode_calibration import MeasurementData, OnlineCalibrator
 from pyadm1ode_calibration.calibration.methods.online import OnlineCalibrationTrigger, OnlineState
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "notebooks"))
-pytest.importorskip("pyadm1")
-from demo_plant import FEED, add_measurement_noise, advance, build_demo_plant, feed_frame  # noqa: E402
 
 PARAMETER = "k_dis_PF"
 MONITOR_DAYS, FIT_DAYS, DAYS = 2, 4, 18
@@ -37,6 +35,9 @@ def true_value(day: float) -> float:
 
 @pytest.mark.slow
 def test_relative_trigger_catches_the_drift_of_the_demo_plant():
+    pytest.importorskip("pyadm1")
+    from demo_plant import FEED, add_measurement_noise, advance, build_demo_plant, feed_frame
+
     changes = []
     for day in range(1, DAYS, 2):
         changes += [(day, MIXES[(day // 2) % len(MIXES)]), (day + 0.5, FEED)]

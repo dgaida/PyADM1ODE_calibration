@@ -7796,7 +7796,7 @@ a.anchor-link {
 <!-- End of mermaid configuration --></head>
 <body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light">
 <main>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=9efb0768">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=50a75a50">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -7813,7 +7813,7 @@ recalibration.</p>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=087e280d">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=494b1b8a">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -7828,7 +7828,7 @@ gets 2 % measurement noise.</p>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=be829909">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=85008910">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -7890,7 +7890,7 @@ gets 2 % measurement noise.</p>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c57cf8f4">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=d1567c5f">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -7913,7 +7913,7 @@ once.</p>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=f00b2d97">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=c669f67c">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8022,7 +8022,7 @@ once.</p>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=2a6c7462">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=8b789bf7">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8035,7 +8035,7 @@ reference it collected and the threshold it fires at.</p>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=76b12340">
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=2170cdec">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8083,7 +8083,12 @@ reference it collected and the threshold it fires at.</p>
 <span class="n">fig</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
 
 <span class="n">after</span> <span class="o">=</span> <span class="nb">slice</span><span class="p">(</span><span class="n">recal_day</span> <span class="o">*</span> <span class="mi">24</span><span class="p">,</span> <span class="n">DAYS</span> <span class="o">*</span> <span class="mi">24</span><span class="p">)</span>
-<span class="n">rmse</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">y</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">((</span><span class="n">y</span> <span class="o">-</span> <span class="n">measured</span><span class="p">[</span><span class="n">after</span><span class="p">])</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)))</span>  <span class="c1"># noqa: E731</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">rmse</span><span class="p">(</span><span class="n">y</span><span class="p">):</span>
+    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">((</span><span class="n">y</span> <span class="o">-</span> <span class="n">measured</span><span class="p">[</span><span class="n">after</span><span class="p">])</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)))</span>
+
+
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"RMSE of Q_gas after the recalibration [m3/d]:  old value </span><span class="si">{</span><span class="n">rmse</span><span class="p">(</span><span class="n">kept_old</span><span class="p">)</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">   recalibrated </span><span class="si">{</span><span class="n">rmse</span><span class="p">(</span><span class="n">prediction</span><span class="p">[</span><span class="n">after</span><span class="p">])</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -8110,7 +8115,7 @@ reference it collected and the threshold it fires at.</p>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=152a277f">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=bcc010cf">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
@@ -8134,7 +8139,7 @@ number chosen in advance.</p>
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=981f69e2">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=42538eab">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
