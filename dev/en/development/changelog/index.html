@@ -975,6 +975,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../usage/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1510,9 +1538,15 @@
 <li>Optional dependency groups <code>cmaes</code>, <code>bobyqa</code>, <code>dfols</code> and <code>optimizers</code>  </li>
 <li>Relative drift trigger for <code>OnlineCalibrator</code> (<code>OnlineCalibrationTrigger(mode="relative")</code>): the deviation in the first <code>reference_days</code> after a calibration is the reference, a recalibration is due when the deviation over the last <code>monitor_days</code> exceeds <code>max(factor · μ, μ + z · σ)</code> for several checks in a row; no fixed threshold. Time is read from the data, so the trigger runs on recorded data  </li>
 <li><code>OnlineCalibrator.check_and_calibrate</code> runs the check, the fit and the acceptance (only an improving fit is applied) in one call; <code>should_recalibrate</code> and <code>calibrate</code> take <code>current_parameters</code> and <code>trigger_reason</code>, the calibrator takes <code>trigger</code> and <code>state</code> to continue from  </li>
+<li>Settings API <code>pyadm1ode_calibration.settings</code> on the shared <code>pyadm1.settings</code> framework: <code>CalibrationSettings</code> (<code>initial</code>, <code>online</code>, <code>trigger</code>, <code>bounds</code>) validates every argument of the calibrators, <code>read_settings</code>/<code>apply_settings</code> move values between the settings and a <code>Calibrator</code>, <code>InitialCalibrator</code> or <code>OnlineCalibrator</code>, <code>SettingsService</code> keeps versions with author and reason, takes merge patches and rolls back, <code>BoundCalibrator</code> syncs a calibrator to the newest version before every run. Applied settings are the defaults of every <code>calibrate</code> argument that is not given; <code>error_metric</code> and <code>normalize</code> became arguments of <code>calibrate</code>; the <code>Calibrator</code> facade takes <code>trigger</code>, <code>parameter_bounds</code>, <code>time_varying_feed</code> and <code>settings</code>, <code>InitialCalibrator</code> takes <code>parameter_bounds</code>  </li>
+<li>Optimizer registry <code>OPTIMIZERS</code>/<code>OPTIMIZER_ALIASES</code> in <code>calibration.optimization.optimizer</code> with <code>available_optimizers()</code> and <code>describe_optimizer(name)</code> (JSON schema of the options built from the constructor); <code>optimizer_options</code> in the settings are validated against it  </li>
+<li><code>AVAILABLE_CHANNELS</code> and <code>available_channels()</code> in <code>calibration.core.simulator</code> name the output channels once for the simulator and the validator; objectives in the settings are validated against them  </li>
+<li><code>CalibrationResult.settings</code> holds the document of the settings a run used, kept by <code>to_dict</code>/<code>from_dict</code>; <code>CalibrationResult.from_json(path)</code> loads a saved result  </li>
+<li><code>OnlineCalibrationTrigger</code> checks <code>variance_threshold</code>, <code>time_threshold</code> and <code>consecutive_violations</code>; the unused <code>residual_threshold</code> field is gone  </li>
 </ul>
 <h3 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h3>
 <ul>
+<li>Settings page (German and English): the settings model, read/apply, the service with versions and merge patches, <code>describe_optimizer</code>, what is not a setting  </li>
 <li>Online recalibration page (German and English): the relative drift trigger  </li>
 <li>Notebook 06 (online recalibration) rebuilt as a running plant with a digital twin: the simulated measurements are generated apart from the algorithm, the twin is calibrated on the last four days, checked daily by the relative trigger while <code>k_dis_PS</code> drifts, and recalibrated when the trigger fires; one round, one figure  </li>
 <li>Slide "How calibration works" on the architecture page (optimization loop), in German and English; moved here from the PyADM1ODE_estimate docs  </li>

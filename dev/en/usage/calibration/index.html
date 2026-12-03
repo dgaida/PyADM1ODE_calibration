@@ -16,7 +16,7 @@
         <link rel="prev" href="../">
       
       
-        <link rel="next" href="../../api/">
+        <link rel="next" href="../settings/">
       
       
         
@@ -1092,6 +1092,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1712,6 +1740,8 @@ and warns before the optimizer starts.</p>
 </span></code></pre></div>
 <p><code>should_recalibrate</code> returns a pair, the decision and the reason for it. Testing the pair itself is
 always true.</p>
+<p>The trigger fields, the step limit and every other argument of <code>calibrate</code> can also be set through
+the versioned settings API instead of in code, see <a href="../settings/">Settings</a>.</p>
 <h3 id="relative-drift-trigger">Relative drift trigger<a class="headerlink" href="#relative-drift-trigger" title="Permanent link">&para;</a></h3>
 <p>The fixed threshold above has to fit the plant and its sensors. The relative mode needs no such
 number: the deviation measured <strong>right after a calibration</strong> is the reference, and a recalibration
