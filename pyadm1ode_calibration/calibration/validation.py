@@ -15,6 +15,7 @@ from scipy import stats
 
 from ..exceptions import DataValidationError
 from ..io.loaders.measurement_data import MeasurementData
+from .core.simulator import AVAILABLE_CHANNELS, PlantSimulator
 
 
 @dataclass
@@ -350,8 +351,6 @@ class CalibrationValidator:
         applies the substrate feeds from the measurements, and rewinds the plant
         afterwards.
         """
-        from .core.simulator import PlantSimulator
-
         return PlantSimulator(
             self.plant, verbose=self.verbose, time_varying_feed=self.time_varying_feed
         ).simulate_with_parameters(parameters, measurements, warmup=warmup)
@@ -368,20 +367,7 @@ class CalibrationValidator:
         type_by_id: dict[str, str] = {cid: comp.component_type.value for cid, comp in self.plant.components.items()}
         digester_ids = [cid for cid, t in type_by_id.items() if t == "digester"]
 
-        scalar_keys = [
-            "Q_ch4",
-            "Q_gas",
-            "Q_co2",
-            "P_el",
-            "P_th",
-            "Q_gas_consumed",
-            "P_aux_heat",
-            "P_th_used",
-            "pH",
-            "VFA",
-            "TAC",
-        ]
-        outputs: dict[str, list[float]] = {k: [] for k in scalar_keys}
+        outputs: dict[str, list[float]] = {k: [] for k in AVAILABLE_CHANNELS}
         for cid in digester_ids:
             outputs[f"stored_{cid}"] = []
 

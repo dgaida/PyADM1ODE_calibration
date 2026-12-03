@@ -9,6 +9,50 @@ import numpy as np
 if TYPE_CHECKING:
     from pyadm1ode_calibration.io.loaders.measurement_data import MeasurementData
 
+#: Plant-level output channels every simulation reports, in the order of the
+#: output dictionary. Gas flows are summed over the digesters, power over the
+#: CHPs, heating over the heating systems, and pH, VFA and TAC are averaged over
+#: the digesters. A plant adds one ``stored_<digester_id>`` channel per digester
+#: for its gas-storage fill. Objectives of a calibration are chosen from these.
+AVAILABLE_CHANNELS: tuple[str, ...] = (
+    "Q_ch4",
+    "Q_gas",
+    "Q_co2",
+    "P_el",
+    "P_th",
+    "Q_gas_consumed",
+    "P_aux_heat",
+    "P_th_used",
+    "pH",
+    "VFA",
+    "TAC",
+)
+
+#: Prefix of the per-digester gas-storage channels, ``stored_<digester_id>``.
+STORAGE_CHANNEL_PREFIX = "stored_"
+
+
+def available_channels() -> list[str]:
+    """Names of the output channels a calibration objective may refer to.
+
+    Returns:
+        The channels of :data:`AVAILABLE_CHANNELS`; a plant adds
+        ``stored_<digester_id>`` for every digester.
+    """
+    return list(AVAILABLE_CHANNELS)
+
+
+def is_channel(name: str) -> bool:
+    """Whether a name is an output channel, including the per-digester storage channels.
+
+    Args:
+        name: The channel name, e.g. ``"Q_ch4"`` or ``"stored_primary"``.
+
+    Returns:
+        ``True`` for a name in :data:`AVAILABLE_CHANNELS` or a storage channel.
+    """
+    return name in AVAILABLE_CHANNELS or (name.startswith(STORAGE_CHANNEL_PREFIX) and len(name) > len(STORAGE_CHANNEL_PREFIX))
+
 
 class PlantSimulator:
     """
@@ -387,20 +431,7 @@ class PlantSimulator:
         type_by_id: dict[str, str] = {cid: comp.component_type.value for cid, comp in self.plant.components.items()}
         digester_ids = [cid for cid, t in type_by_id.items() if t == "digester"]
 
-        scalar_keys = [
-            "Q_ch4",
-            "Q_gas",
-            "Q_co2",
-            "P_el",
-            "P_th",
-            "Q_gas_consumed",
-            "P_aux_heat",
-            "P_th_used",
-            "pH",
-            "VFA",
-            "TAC",
-        ]
-        outputs: dict[str, list[float]] = {k: [] for k in scalar_keys}
+        outputs: dict[str, list[float]] = {k: [] for k in AVAILABLE_CHANNELS}
         for cid in digester_ids:
             outputs[f"stored_{cid}"] = []
 

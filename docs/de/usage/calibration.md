@@ -89,6 +89,9 @@ if needed:
 `should_recalibrate` liefert ein Paar, die Entscheidung und deren Begründung. Das Paar selbst
 abzufragen ist immer wahr.
 
+Die Trigger-Felder, die Schrittbegrenzung und jedes andere Argument von `calibrate` lassen sich statt
+im Code auch über die versionierte Einstellungs-API setzen, siehe [Einstellungen](settings.md).
+
 ### Relativer Drift-Trigger
 
 Die feste Schwelle oben muss zur Anlage und ihren Sensoren passen. Der relative Modus braucht keine

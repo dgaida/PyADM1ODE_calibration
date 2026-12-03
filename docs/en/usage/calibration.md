@@ -88,6 +88,9 @@ if needed:
 `should_recalibrate` returns a pair, the decision and the reason for it. Testing the pair itself is
 always true.
 
+The trigger fields, the step limit and every other argument of `calibrate` can also be set through
+the versioned settings API instead of in code, see [Settings](settings.md).
+
 ### Relative drift trigger
 
 The fixed threshold above has to fit the plant and its sensors. The relative mode needs no such

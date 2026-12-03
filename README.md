@@ -207,6 +207,23 @@ result = calibrator.check_and_calibrate(
 )
 ```
 
+### Settings through an API
+
+Every argument of the calibrators, the trigger and the parameter bounds form one validated,
+versioned settings model, so a service above the package (REST, MCP) can change them without code.
+
+```python
+from pyadm1ode_calibration.settings import BoundCalibrator, CalibrationSettings, InMemorySettingsStore, SettingsService, read_settings
+
+service = SettingsService(InMemorySettingsStore(CalibrationSettings), initial=read_settings(calibrator))
+service.apply({"trigger": {"mode": "relative"}, "online": {"parameters": ["k_dis"], "time_window": 2}},
+              author="operator", reason="Let the trigger learn the plant")   # version 2, validated
+bound = BoundCalibrator(calibrator, service)
+result = bound.check_and_calibrate(recent_data)                              # syncs to version 2 first
+```
+
+See [Settings](docs/en/usage/settings.md) for the model, merge patches and rollback.
+
 ### Database Integration
 
 ```python

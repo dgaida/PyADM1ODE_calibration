@@ -1,5 +1,6 @@
 """Optimization module."""
 
+import functools
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -7,6 +8,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+from pyadm1.settings import parameter_model
+from pydantic import BaseModel
 from scipy.optimize import OptimizeResult, differential_evolution, minimize
 
 
@@ -1358,6 +1361,141 @@ class MultiStartOptimizer(Optimizer):
         return OptimizationResult.from_scipy_result(result, self.parameter_names, execution_time, self.history)
 
 
+#: Optimizers by their canonical name. Register a new optimizer here; the
+#: calibrators, :func:`available_optimizers` and :func:`describe_optimizer`
+#: read this table.
+OPTIMIZERS: dict[str, type[Optimizer]] = {
+    "differential_evolution": DifferentialEvolutionOptimizer,
+    "particle_swarm": ParticleSwarmOptimizer,
+    "nelder_mead": NelderMeadOptimizer,
+    "powell": PowellOptimizer,
+    "lbfgsb": LBFGSBOptimizer,
+    "slsqp": SLSQPOptimizer,
+    "cma_es": CMAESOptimizer,
+    "bobyqa": BOBYQAOptimizer,
+    "dfols": DFOLSOptimizer,
+    "least_squares": LeastSquaresOptimizer,
+    "hybrid": HybridOptimizer,
+    "multistart": MultiStartOptimizer,
+}
+
+#: Short names accepted in place of a canonical name.
+OPTIMIZER_ALIASES: dict[str, str] = {
+    "de": "differential_evolution",
+    "pso": "particle_swarm",
+    "nm": "nelder_mead",
+    "l_bfgs_b": "lbfgsb",
+    "cmaes": "cma_es",
+    "cma": "cma_es",
+    "dfo_ls": "dfols",
+    "trf": "least_squares",
+    "de_powell": "hybrid",
+    "multi_start": "multistart",
+}
+
+#: Constructor arguments every optimizer takes from the calibration itself, not
+#: from its options: the search box and the budget come from the calibrator,
+#: ``jac`` is a function and cannot be a setting.
+COMMON_OPTIMIZER_ARGUMENTS: tuple[str, ...] = ("bounds", "max_iterations", "tolerance", "verbose", "jac")
+
+
+def canonical_method(method: str) -> str:
+    """The canonical name of an optimizer, resolving aliases, case and separators.
+
+    Args:
+        method: A name such as ``"nelder_mead"``, ``"Nelder-Mead"`` or ``"nm"``.
+
+    Returns:
+        The key of :data:`OPTIMIZERS`.
+
+    Raises:
+        ValueError: If the name is not a registered optimizer or alias.
+    """
+    key = method.lower().replace("-", "_").replace(" ", "_")
+    key = OPTIMIZER_ALIASES.get(key, key)
+    if key not in OPTIMIZERS:
+        available = ", ".join([*OPTIMIZERS, *OPTIMIZER_ALIASES])
+        raise ValueError(f"Unknown optimization method: {method}. Available: {available}")
+    return key
+
+
+def _first_line(doc: str | None) -> str:
+    """The first non-empty line of a docstring."""
+    for line in (doc or "").splitlines():
+        if line.strip():
+            return line.strip()
+    return ""
+
+
+def available_optimizers() -> dict[str, str]:
+    """The registered optimizers with a one-line description each.
+
+    Returns:
+        ``{canonical name: description}`` in registration order; the aliases
+        of :data:`OPTIMIZER_ALIASES` are accepted as well.
+    """
+    return {name: _first_line(cls.__doc__) for name, cls in OPTIMIZERS.items()}
+
+
+def _constructor_spec(cls: type[Optimizer]) -> Callable[..., None]:
+    """A function with the signature of ``cls.__init__`` and the docstring of ``cls``.
+
+    The optimizers document their constructor arguments in the class docstring,
+    as Google style asks; :func:`pyadm1.settings.parameter_model` reads the
+    docstring of the function it is given, so it gets this stand-in.
+    """
+
+    @functools.wraps(cls.__init__)
+    def spec(*args: Any, **kwargs: Any) -> None:  # pragma: no cover - never called
+        cls.__init__(*args, **kwargs)
+
+    spec.__doc__ = cls.__doc__
+    return spec
+
+
+def optimizer_options_model(method: str) -> type[BaseModel]:
+    """Pydantic model of the options an optimizer takes besides the common arguments.
+
+    The model is built from the constructor signature and the ``Args:`` of the
+    class docstring, so ``optimizer_options`` in the settings can be validated
+    against it: an unknown option is rejected, a wrong type too.
+
+    Args:
+        method: Optimizer name or alias.
+
+    Returns:
+        The model; its fields are the keyword arguments of the constructor
+        except :data:`COMMON_OPTIMIZER_ARGUMENTS`.
+
+    Raises:
+        ValueError: If the name is not a registered optimizer or alias.
+    """
+    name = canonical_method(method)
+    cls = OPTIMIZERS[name]
+    return parameter_model(_constructor_spec(cls), f"{cls.__name__}Options", exclude=COMMON_OPTIMIZER_ARGUMENTS)
+
+
+def describe_optimizer(method: str) -> dict[str, Any]:
+    """Name, description and option schema of an optimizer, for a client to show.
+
+    Args:
+        method: Optimizer name or alias.
+
+    Returns:
+        ``{"name": canonical name, "description": one line,
+        "parameters": JSON schema of the options}``.
+
+    Raises:
+        ValueError: If the name is not a registered optimizer or alias.
+    """
+    name = canonical_method(method)
+    return {
+        "name": name,
+        "description": _first_line(OPTIMIZERS[name].__doc__),
+        "parameters": optimizer_options_model(name).model_json_schema(),
+    }
+
+
 def create_optimizer(
     method: str, bounds: dict[str, tuple[float, float]], max_iterations: int = 100, verbose: bool = True, **kwargs
 ) -> Optimizer:
@@ -1365,11 +1503,12 @@ def create_optimizer(
     Factory function to create optimizer instances.
 
     Args:
-        method (str): Optimization method name (e.g., 'differential_evolution', 'nelder_mead').
+        method (str): Optimization method name or alias (e.g., 'differential_evolution', 'nm'),
+            see :func:`available_optimizers`.
         bounds (Dict[str, Tuple[float, float]]): Parameter bounds.
         max_iterations (int): Maximum iterations.
         verbose (bool): Whether to enable output.
-        **kwargs: Additional method-specific arguments.
+        **kwargs: Additional method-specific arguments, see :func:`describe_optimizer`.
 
     Returns:
         Optimizer: An instance of a concrete Optimizer class.
@@ -1377,36 +1516,5 @@ def create_optimizer(
     Raises:
         ValueError: If the requested optimization method is unknown.
     """
-    method = method.lower().replace("-", "_").replace(" ", "_")
-
-    optimizer_map = {
-        "differential_evolution": DifferentialEvolutionOptimizer,
-        "de": DifferentialEvolutionOptimizer,
-        "particle_swarm": ParticleSwarmOptimizer,
-        "pso": ParticleSwarmOptimizer,
-        "nelder_mead": NelderMeadOptimizer,
-        "nm": NelderMeadOptimizer,
-        "powell": PowellOptimizer,
-        "lbfgsb": LBFGSBOptimizer,
-        "l_bfgs_b": LBFGSBOptimizer,
-        "slsqp": SLSQPOptimizer,
-        "cma_es": CMAESOptimizer,
-        "cmaes": CMAESOptimizer,
-        "cma": CMAESOptimizer,
-        "bobyqa": BOBYQAOptimizer,
-        "dfols": DFOLSOptimizer,
-        "dfo_ls": DFOLSOptimizer,
-        "least_squares": LeastSquaresOptimizer,
-        "trf": LeastSquaresOptimizer,
-        "hybrid": HybridOptimizer,
-        "de_powell": HybridOptimizer,
-        "multistart": MultiStartOptimizer,
-        "multi_start": MultiStartOptimizer,
-    }
-
-    if method not in optimizer_map:
-        available = ", ".join(optimizer_map.keys())
-        raise ValueError(f"Unknown optimization method: {method}. Available: {available}")
-
-    optimizer_class = optimizer_map[method]
+    optimizer_class = OPTIMIZERS[canonical_method(method)]
     return optimizer_class(bounds=bounds, max_iterations=max_iterations, verbose=verbose, **kwargs)
