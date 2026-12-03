@@ -91,8 +91,8 @@ Das überlebt `to_json`/`from_json`.
 
 `SettingsService` ist die eine Stelle, an der sich Einstellungen ändern. Eine Änderung ist ein
 JSON-Merge-Patch (RFC 7396): nur die Felder, die sich ändern, verschachtelt wie die Einstellungen;
-`null` entfernt ein Feld, das dann auf seine Vorgabe zurückfällt. Jede Änderung wird validiert,
-gegen die Guards geprüft und als neue, vollständige Version mit Autor und Grund gespeichert. Nichts
+`null` entfernt ein Feld, das dann auf seine Vorgabe zurückfällt. Jede Änderung wird validiert
+und als neue, vollständige Version mit Autor und Grund gespeichert. Nichts
 wird überschrieben; ein Rollback ist eine neue Version mit altem Inhalt.
 
 ```python
@@ -129,12 +129,6 @@ bound = BoundCalibrator(calibrator, service)
 result = bound.check_and_calibrate(recent_data)          # synchronisiert zuerst
 bound.versions_used                                      # [3]
 ```
-
-### Guards
-
-Das Framework kann Guard-Grenzen halten (Schranken, die eine Änderung über die API einhalten muss,
-von einem Entwickler in einer YAML-Datei geschrieben). Dieses Paket liefert keine mit: Der Service
-läuft mit `Guards.none()`, sofern man keine eigenen übergibt.
 
 ## Was keine Einstellung ist
 

@@ -26,7 +26,6 @@ Example:
 """
 
 from pyadm1.settings import (
-    Guards,
     InMemorySettingsStore,
     JsonlSettingsStore,
     SettingsBound,
@@ -62,7 +61,6 @@ __all__ = [
     "CalibrationSettings",
     "ErrorMetric",
     "FitSettings",
-    "Guards",
     "InMemorySettingsStore",
     "InitialCalibrationSettings",
     "JsonlSettingsStore",

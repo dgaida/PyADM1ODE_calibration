@@ -87,7 +87,7 @@ survives `to_json`/`from_json`.
 
 `SettingsService` is the one place where settings change. A change is a JSON merge patch
 (RFC 7396): only the fields that change, nested like the settings; `null` removes a field, which
-then falls back to its default. Every change is validated, checked against the guards and stored as
+then falls back to its default. Every change is validated and stored as
 a new, complete version with author and reason. Nothing is overwritten; a rollback is a new version
 with old content.
 
@@ -125,12 +125,6 @@ bound = BoundCalibrator(calibrator, service)
 result = bound.check_and_calibrate(recent_data)          # syncs first
 bound.versions_used                                      # [3]
 ```
-
-### Guards
-
-The framework can hold guard limits (bounds a change through the API must keep, written in a YAML
-file by a developer). This package ships none: the service runs with `Guards.none()` unless you pass
-your own.
 
 ## What is not a setting
 
