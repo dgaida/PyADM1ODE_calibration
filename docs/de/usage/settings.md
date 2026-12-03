@@ -26,18 +26,18 @@ CalibrationSettings.describe()              # JSON-Schema mit einer Beschreibung
 Die Vorgaben sind genau die Vorgaben der Kalibrierer, ein leeres Dokument heißt also „wie bisher".
 Die Validierung geht über Typen hinaus:
 
-- `objectives` müssen Ausgabekanäle des Simulators sein (`available_channels()`, dazu
-  `stored_<digester_id>` für den Gasspeicher), `weights` dürfen nur Zielgrößen nennen.
-- `method` muss ein registrierter Optimierer oder Alias sein (`available_optimizers()`), und
+- `objectives` müssen Ausgabekanäle des Simulators sein (`available_channels()`, dazu  
+  `stored_<digester_id>` für den Gasspeicher), `weights` dürfen nur Zielgrößen nennen.  
+- `method` muss ein registrierter Optimierer oder Alias sein (`available_optimizers()`), und  
   `optimizer_options` werden gegen den Konstruktor dieses Optimierers geprüft
   (`describe_optimizer(method)`): ein Tippfehler in einer Option scheitert hier, nicht als
-  `TypeError` tief in einem Lauf.
-- Jeder Parameter in `initial.parameters` braucht einen Eintrag in `bounds`, denn daher kommt sein
-  Startwert. `initial.bounds` darf nur diese Parameter nennen und braucht `lower < upper`.
-- `bounds.*` brauchen `lower <= default <= upper`; der Trigger braucht `variance_threshold > 0`,
+  `TypeError` tief in einem Lauf.  
+- Jeder Parameter in `initial.parameters` braucht einen Eintrag in `bounds`, denn daher kommt sein  
+  Startwert. `initial.bounds` darf nur diese Parameter nennen und braucht `lower < upper`.  
+- `bounds.*` brauchen `lower <= default <= upper`; der Trigger braucht `variance_threshold > 0`,  
   `time_threshold >= 0`, `consecutive_violations >= 1`, `reference_days`, `monitor_days > 0`,
-  `factor >= 1`, `z >= 0`.
-- Unbekannte Felder werden abgelehnt.
+  `factor >= 1`, `z >= 0`.  
+- Unbekannte Felder werden abgelehnt.  
 
 Eine fehlgeschlagene Validierung wirft `SettingsValidationError` mit einer lesbaren Zeile je
 Problem, z. B. `online.optimizer_options for 'nelder_mead': popsize: Extra inputs are not permitted`.
@@ -138,10 +138,10 @@ läuft mit `Guards.none()`, sofern man keine eigenen übergibt.
 
 ## Was keine Einstellung ist
 
-- **Die Anlage**: ihr Aufbau und ihre ADM1-Parameter sind Konfiguration von pyadm1 und haben dort
-  ihr eigenes Einstellungsmodell (`pyadm1.settings.PlantSettings`).
-- **Messdaten**: Eingabe jedes Aufrufs, keine Eigenschaft des Kalibrierers.
-- **Laufzeitzustand**: `OnlineState` (Referenzabweichung, Verletzungszähler, Parameterhistorie)
+- **Die Anlage**: ihr Aufbau und ihre ADM1-Parameter sind Konfiguration von pyadm1 und haben dort  
+  ihr eigenes Einstellungsmodell (`pyadm1.settings.PlantSettings`).  
+- **Messdaten**: Eingabe jedes Aufrufs, keine Eigenschaft des Kalibrierers.  
+- **Laufzeitzustand**: `OnlineState` (Referenzabweichung, Verletzungszähler, Parameterhistorie)  
   ist das, was der Kalibrierer gelernt hat; Ergebnisse, Historien und die Optimierer-Objekte sind
   Ausgaben. Sie bleiben gewöhnliche Dataclasses und Klassen; die Einstellungen wandeln nach und von
   ihnen, wo nötig (`TriggerSettings.from_trigger`, `bounds_from_manager`).

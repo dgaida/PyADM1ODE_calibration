@@ -25,17 +25,17 @@ CalibrationSettings.describe()              # JSON schema, with a description pe
 The defaults are exactly the defaults of the calibrators, so an empty document means "as before".
 Validation goes beyond types:
 
-- `objectives` must be output channels of the simulator (`available_channels()`, plus
-  `stored_<digester_id>` for the gas storage), `weights` may only name objectives.
-- `method` must be a registered optimizer or alias (`available_optimizers()`), and
+- `objectives` must be output channels of the simulator (`available_channels()`, plus  
+  `stored_<digester_id>` for the gas storage), `weights` may only name objectives.  
+- `method` must be a registered optimizer or alias (`available_optimizers()`), and  
   `optimizer_options` are checked against that optimizer's constructor
-  (`describe_optimizer(method)`): a typo in an option fails here, not as a `TypeError` deep in a run.
-- Every parameter of `initial.parameters` needs an entry in `bounds`, because its start value comes
-  from there. `initial.bounds` may only name those parameters and needs `lower < upper`.
-- `bounds.*` need `lower <= default <= upper`; the trigger needs `variance_threshold > 0`,
+  (`describe_optimizer(method)`): a typo in an option fails here, not as a `TypeError` deep in a run.  
+- Every parameter of `initial.parameters` needs an entry in `bounds`, because its start value comes  
+  from there. `initial.bounds` may only name those parameters and needs `lower < upper`.  
+- `bounds.*` need `lower <= default <= upper`; the trigger needs `variance_threshold > 0`,  
   `time_threshold >= 0`, `consecutive_violations >= 1`, `reference_days`, `monitor_days > 0`,
-  `factor >= 1`, `z >= 0`.
-- Unknown fields are rejected.
+  `factor >= 1`, `z >= 0`.  
+- Unknown fields are rejected.  
 
 A failed validation raises `SettingsValidationError` with one readable line per problem, e.g.
 `online.optimizer_options for 'nelder_mead': popsize: Extra inputs are not permitted`.
@@ -134,10 +134,10 @@ your own.
 
 ## What is not a setting
 
-- **The plant**: its layout and ADM1 parameters are configuration of pyadm1 and have their own
-  settings model there (`pyadm1.settings.PlantSettings`).
-- **Measurement data**: input of every call, not a property of the calibrator.
-- **Runtime state**: `OnlineState` (reference deviation, violation count, parameter history) is
+- **The plant**: its layout and ADM1 parameters are configuration of pyadm1 and have their own  
+  settings model there (`pyadm1.settings.PlantSettings`).  
+- **Measurement data**: input of every call, not a property of the calibrator.  
+- **Runtime state**: `OnlineState` (reference deviation, violation count, parameter history) is  
   what the calibrator learned; results, histories and the optimizer objects are outputs. They stay
   plain dataclasses and classes; the settings convert to and from them where needed
   (`TriggerSettings.from_trigger`, `bounds_from_manager`).
