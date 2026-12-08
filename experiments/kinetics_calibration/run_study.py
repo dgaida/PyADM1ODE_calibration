@@ -211,6 +211,36 @@ PRESETS: dict[str, dict[str, Any]] = {
         "legacy_bounds": True,
         "force_all_starts": True,
     },
+    # One kinetic after the other versus all at once. Powell is rerun next to the
+    # two sequential variants instead of reusing stored rows, because the
+    # benchmark was regenerated with the SIMBA-audited model after the earlier
+    # sweeps; only rows of one model version belong in one table. Budget scales
+    # with the set (60 per parameter), so top5 matches the 300 of the method
+    # comparison and top10 asks whether the answer changes with more kinetics.
+    "sequential": {
+        "series": BALANCED_8,
+        "methods": ["powell", "sequential", "sequential_cycles"],
+        "windows": [10, 30],
+        "starts": ["near", "far"],
+        "param_sets": ["top5", "top10"],
+        "budget": 0,  # replaced per task by BUDGET_PER_PARAM * n_active
+        "known_x0": [True],
+        "legacy_bounds": True,
+    },
+    # Rerun of `sequential` with real repeated passes: `sequential_cycles` spent
+    # its budget on about one pass because each step iterates its line search to
+    # convergence. Same design, written to the same JSONL; resume skips the rows
+    # already stored, so only `sequential_passes` is computed.
+    "sequential_passes": {
+        "series": BALANCED_8,
+        "methods": ["powell", "sequential", "sequential_cycles", "sequential_passes"],
+        "windows": [10, 30],
+        "starts": ["near", "far"],
+        "param_sets": ["top5", "top10"],
+        "budget": 0,  # replaced per task by BUDGET_PER_PARAM * n_active
+        "known_x0": [True],
+        "legacy_bounds": True,
+    },
     "count60": {
         "series": BALANCED_8,
         "methods": ["powell"],

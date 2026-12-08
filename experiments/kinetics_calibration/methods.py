@@ -27,6 +27,22 @@ The ``*_sigma``/``*_eps``/``de_prior`` entries are the same algorithms with thei
 scale parameters set from the problem (prior spread 0.25, finite-difference step
 1e-3), and the remaining entries are additional algorithms. Comparing a default
 entry with its scaled twin separates the algorithm from its settings.
+
+Sequential calibration
+----------------------
+``sequential`` and ``sequential_cycles`` answer a practitioner's question rather
+than an optimiser question: calibrate the kinetics one after the other instead
+of all at once. Each step moves one kinetic with Powell's line search (the same
+search ``powell`` uses, bounded the same way by a penalty) while the others stay
+at their current values; the order is the importance ranking of the parameter
+set. ``sequential`` makes one pass, as a practitioner would, and leaves any
+unspent budget unused. ``sequential_cycles`` repeats the pass until the budget
+is gone or a whole pass stops improving, which is block coordinate descent:
+Powell without its conjugate directions. Its steps repeat the line search until
+it converges (~54 simulations per kinetic), so the budget buys only about one
+pass. ``sequential_passes`` therefore runs a single line search per step (about
+11 simulations, as in Powell's own direction set), which buys four to five
+passes.
 """
 
 from __future__ import annotations
@@ -100,7 +116,17 @@ METHODS: dict[str, Method] = {
     "multistart_powell": Method(
         "multistart_powell", "multistart", True, {"local_method": "powell", "spread": PRIOR_SIGMA, "seed": 0}
     ),
+    # --- one kinetic after the other (see "Sequential calibration") ------------
+    "sequential": Method("sequential", "sequential", True, {"cycles": False}),
+    "sequential_cycles": Method("sequential_cycles", "sequential", True, {"cycles": True}),
+    "sequential_passes": Method("sequential_passes", "sequential", True, {"cycles": True, "line_searches": 1}),
 }
+
+#: Objective value returned outside the search box, as in the Powell wrapper.
+OUT_OF_BOUNDS_PENALTY = 1e10
+
+#: Relative improvement of a whole pass below which ``sequential_cycles`` stops.
+CYCLE_TOLERANCE = 1e-6
 
 #: Share of the budget the global stage of ``de_powell`` may spend before Powell
 #: takes over from its best point.
@@ -108,6 +134,86 @@ HYBRID_GLOBAL_SHARE = 0.5
 
 #: Local runs of ``multistart_powell``; each gets an equal share of the budget.
 MULTISTART_RUNS = 3
+
+
+def run_sequential(
+    objective: Callable[[np.ndarray], float],
+    bounds: dict[str, tuple[float, float]],
+    x0: np.ndarray,
+    budget: int,
+    cycles: bool,
+    line_searches: int | None = None,
+) -> dict[str, Any]:
+    """Calibrate the parameters one after the other.
+
+    Every step is a one-dimensional Powell search (bracketing plus Brent, the
+    line search of ``scipy.optimize.minimize(method="Powell")``) over a single
+    parameter, starting from its current value, with all other parameters held
+    at their current values. Each step may spend at most ``budget / n``
+    simulations, so one pass costs at most the budget of a joint run.
+
+    Args:
+        objective: Objective over the full active vector. Raises
+            ``BudgetExhausted`` once the allowance is gone.
+        bounds: Search box keyed by parameter name, in calibration order.
+        x0: Start point for the active parameters.
+        budget: Forward simulations allowed.
+        cycles: Repeat the pass until the budget is gone or a pass improves the
+            objective by less than :data:`CYCLE_TOLERANCE` (relative).
+        line_searches: Line searches per step (SciPy's ``maxiter`` of the
+            one-dimensional Powell run). ``None`` repeats them until the step
+            converges or spends its share of the budget.
+
+    Returns:
+        ``{"success", "message", "n_iterations"}`` with the number of completed
+        passes as ``n_iterations``.
+    """
+    from scipy.optimize import minimize
+
+    lo = np.array([b[0] for b in bounds.values()])
+    hi = np.array([b[1] for b in bounds.values()])
+    x = np.asarray(x0, dtype=float).copy()
+    n_p = len(x)
+    step_budget = max(1, budget // n_p)
+    f_x = float(objective(x))
+    passes = 0
+
+    from problem import BudgetExhausted  # local import: avoids a cycle
+
+    try:
+        while True:
+            f_pass_start = f_x
+            for i in range(n_p):
+                # Track the best point of the line search here: SciPy returns the
+                # start value when ``maxfev`` cuts the search short, even if it has
+                # already seen a better one.
+                best = {"z": x[i], "f": f_x}
+
+                def f1d(z: np.ndarray, i: int = i, best: dict[str, float] = best) -> float:
+                    if z[0] < lo[i] or z[0] > hi[i]:
+                        return OUT_OF_BOUNDS_PENALTY
+                    trial = x.copy()
+                    trial[i] = z[0]
+                    value = float(objective(trial))
+                    if value < best["f"]:
+                        best["z"], best["f"] = float(z[0]), value
+                    return value
+
+                minimize(
+                    f1d,
+                    x0=[x[i]],
+                    method="Powell",
+                    options={"maxfev": step_budget, "maxiter": line_searches, "ftol": 1e-8, "xtol": 1e-4, "disp": False},
+                )
+                x[i], f_x = best["z"], best["f"]
+            passes += 1
+            if not cycles:
+                return {"success": True, "message": "one pass completed", "n_iterations": passes}
+            if f_pass_start - f_x <= CYCLE_TOLERANCE * abs(f_pass_start):
+                return {"success": True, "message": "pass without improvement", "n_iterations": passes}
+    except BudgetExhausted as exc:
+        # Report the completed passes, which the caller cannot see otherwise.
+        return {"success": False, "message": f"budget exhausted after {passes} passes: {exc}", "n_iterations": passes}
 
 
 def run_method(
@@ -155,6 +261,14 @@ def run_method(
             raise ValueError(
                 "start point outside the search bounds — the optimiser would " "return it unchanged: " + "; ".join(outside)
             )
+
+    if method.optimizer == "sequential":
+        from problem import BudgetExhausted  # local import: avoids a cycle
+
+        try:
+            return run_sequential(objective, bounds, x0, budget, **kwargs)
+        except BudgetExhausted as exc:
+            return {"success": False, "message": f"budget exhausted: {exc}", "n_iterations": -1}
 
     def de_sizing(de_budget: int) -> tuple[int, int]:
         """Population size per parameter and generation cap for a DE budget."""
