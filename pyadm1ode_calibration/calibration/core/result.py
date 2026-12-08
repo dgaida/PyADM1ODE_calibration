@@ -27,6 +27,10 @@ class CalibrationResult:
         sensitivity (Dict[str, Any]): Parameter sensitivity analysis results.
         history (List[Dict[str, Any]]): Optimization history if tracking was enabled.
         timestamp (str): Calibration timestamp in ISO format.
+        settings (Optional[Dict[str, Any]]): Document of the settings the run used, as
+            :meth:`~pyadm1ode_calibration.settings.CalibrationSettings.to_document`
+            writes them: the ``initial`` or ``online`` part with every argument the
+            run resolved, plus ``trigger`` for an online run. ``None`` if unknown.
     """
 
     success: bool
@@ -41,6 +45,7 @@ class CalibrationResult:
     sensitivity: dict[str, Any] = field(default_factory=dict)
     history: list[dict[str, Any]] = field(default_factory=list)
     timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    settings: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """
@@ -62,6 +67,7 @@ class CalibrationResult:
             "sensitivity": self.sensitivity,
             "history": self.history,
             "timestamp": self.timestamp,
+            "settings": self.settings,
         }
 
     def to_json(self, filepath: str) -> None:
@@ -86,3 +92,18 @@ class CalibrationResult:
             CalibrationResult: A new instance populated with the data.
         """
         return cls(**data)
+
+    @classmethod
+    def from_json(cls, filepath: str) -> "CalibrationResult":
+        """
+        Load a result saved with :meth:`to_json`.
+
+        Args:
+            filepath (str): Path of the JSON file.
+
+        Returns:
+            CalibrationResult: The saved result; a file written before the
+            ``settings`` field existed loads with ``settings=None``.
+        """
+        with open(filepath) as f:
+            return cls.from_dict(json.load(f))

@@ -14,6 +14,7 @@ trigger. See [Calibration](calibration.md#online-recalibration).
 |--------|----------|
 | `pyadm1ode_calibration.calibration` | `Calibrator`, `InitialCalibrator`, `OnlineCalibrator`, `CalibrationResult`, bounds |
 | `pyadm1ode_calibration.calibration.optimization` | optimizers, objective functions, constraints |
+| `pyadm1ode_calibration.settings` | `CalibrationSettings`, `read_settings`, `apply_settings`, `SettingsService`, `BoundCalibrator` ([Settings](settings.md)) |
 | `pyadm1ode_calibration.calibration.analysis` | sensitivity and identifiability |
 | `pyadm1ode_calibration.io.loaders` | `MeasurementData`, `CSVHandler`, `PlantSchema`, `MeasurementBuilder` |
 | `pyadm1ode_calibration.io.persistence` | `Database`, ORM models, repositories |

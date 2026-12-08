@@ -8,13 +8,19 @@ from typing import Any
 import numpy as np
 
 from pyadm1ode_calibration.io.loaders.measurement_data import MeasurementData
+from pyadm1ode_calibration.settings.models import (
+    InitialCalibrationSettings,
+    merged_optimizer_options,
+    resolve_settings,
+    run_document,
+)
 
 from ..analysis.identifiability import IdentifiabilityAnalyzer, IdentifiabilityResult, SubsetIdentifiability
 from ..analysis.sensitivity import SensitivityAnalyzer, SensitivityResult
 from ..core.base_calibrator import BaseCalibrator
 from ..core.result import CalibrationResult
 from ..optimization import MultiObjectiveFunction, ParameterConstraints, WeightedSumObjective, create_optimizer
-from ..parameter_bounds import create_default_bounds
+from ..parameter_bounds import ParameterBounds, create_default_bounds
 from ..validation import CalibrationValidator
 
 
@@ -29,11 +35,27 @@ class InitialCalibrator(BaseCalibrator):
     Args:
         plant (Any): The PyADM1ODE plant model to calibrate.
         verbose (bool): Whether to enable verbose output. Defaults to True.
+        time_varying_feed (bool): Apply the feed hour by hour instead of its mean.
+        parameter_bounds (Optional[ParameterBounds]): Physical ranges and start values
+            of the parameters; the literature defaults if None.
+
+    Attributes:
+        settings (Optional[InitialCalibrationSettings]): Settings applied with
+            :func:`~pyadm1ode_calibration.settings.apply_settings`; they are the
+            defaults of every :meth:`calibrate` argument that is not given. ``None``
+            means the built-in defaults.
     """
 
-    def __init__(self, plant: Any, verbose: bool = True, time_varying_feed: bool = False):
+    def __init__(
+        self,
+        plant: Any,
+        verbose: bool = True,
+        time_varying_feed: bool = False,
+        parameter_bounds: ParameterBounds | None = None,
+    ):
         super().__init__(plant, verbose, time_varying_feed=time_varying_feed)
-        self.parameter_bounds = create_default_bounds()
+        self.parameter_bounds: ParameterBounds = parameter_bounds or create_default_bounds()
+        self.settings: InitialCalibrationSettings | None = None
         self.validator = CalibrationValidator(plant, verbose=False, time_varying_feed=time_varying_feed)
         self.sensitivity_analyzer = SensitivityAnalyzer(plant, self.simulator, verbose)
         self.identifiability_analyzer = IdentifiabilityAnalyzer(plant, self.sensitivity_analyzer, verbose)
@@ -44,49 +66,89 @@ class InitialCalibrator(BaseCalibrator):
     def calibrate(
         self,
         measurements: MeasurementData,
-        parameters: list[str],
+        parameters: list[str] | None = None,
         bounds: dict[str, tuple[float, float]] | None = None,
-        method: str = "differential_evolution",
+        method: str | None = None,
         objectives: list[str] | None = None,
         weights: dict[str, float] | None = None,
-        validation_split: float = 0.2,
-        max_iterations: int = 100,
-        population_size: int = 15,
-        tolerance: float = 1e-4,
-        sensitivity_analysis: bool = True,
-        use_constraints: bool = False,
-        check_identifiability: bool = False,
+        validation_split: float | None = None,
+        max_iterations: int | None = None,
+        population_size: int | None = None,
+        tolerance: float | None = None,
+        sensitivity_analysis: bool | None = None,
+        use_constraints: bool | None = None,
+        check_identifiability: bool | None = None,
+        error_metric: str | None = None,
+        normalize: bool | None = None,
         **kwargs: Any,
     ) -> CalibrationResult:
         """
         Run the initial calibration workflow.
 
+        Every argument that is ``None`` is taken from :attr:`settings`, or from the
+        defaults of :class:`~pyadm1ode_calibration.settings.InitialCalibrationSettings`
+        when no settings were applied; those defaults are named below.
+
         Args:
             measurements (MeasurementData): Historical measurement data for calibration.
-            parameters (List[str]): Names of parameters to optimize.
+            parameters (Optional[List[str]]): Names of parameters to optimize; required
+                unless the settings name them.
             bounds (Optional[Dict[str, Tuple[float, float]]]): Custom search bounds for parameters.
-            method (str): Optimization algorithm name. Defaults to 'differential_evolution'.
+            method (Optional[str]): Optimization algorithm name. Defaults to 'differential_evolution'.
             objectives (Optional[List[str]]): List of objective variables (e.g., ['Q_ch4', 'pH']).
+                Defaults to ['Q_ch4'].
             weights (Optional[Dict[str, float]]): Weights for different objectives in the cost function.
-            validation_split (float): Fraction of data to use for out-of-sample validation. Defaults to 0.2.
-            max_iterations (int): Maximum number of optimizer iterations. Defaults to 100.
-            population_size (int): Population size for evolutionary algorithms. Defaults to 15.
-            tolerance (float): Convergence tolerance. Defaults to 1e-4.
-            sensitivity_analysis (bool): Whether to perform sensitivity analysis after calibration.
-            use_constraints (bool): Whether to apply parameter constraints. Defaults to False.
-            check_identifiability (bool): Screen the parameter set for collinearity before
+            validation_split (Optional[float]): Fraction of data to use for out-of-sample validation.
+                Defaults to 0.2.
+            max_iterations (Optional[int]): Maximum number of optimizer iterations. Defaults to 100.
+            population_size (Optional[int]): Population size for evolutionary algorithms. Defaults to 15.
+            tolerance (Optional[float]): Convergence tolerance. Defaults to 1e-4.
+            sensitivity_analysis (Optional[bool]): Whether to perform sensitivity analysis after
+                calibration. Defaults to True.
+            use_constraints (Optional[bool]): Whether to apply parameter constraints. Defaults to False.
+            check_identifiability (Optional[bool]): Screen the parameter set for collinearity before
                 optimizing and warn when it is unidentifiable as a set. Costs
                 ``2 * len(parameters) + 1`` simulations against the several hundred a
                 global search needs, so it is worth it for anything but a one-parameter
                 fit. Defaults to False to leave existing behaviour untouched.
-            **kwargs (Any): Additional keyword arguments passed to the optimizer.
+            error_metric (Optional[str]): Error measure the objective minimises ('mse', 'rmse',
+                'mae', 'mape', 'nse' or 'r2'). Defaults to 'rmse'.
+            normalize (Optional[bool]): Divide every error by the mean measured value. Defaults to True.
+            **kwargs (Any): Additional keyword arguments passed to the optimizer, on top of the
+                ``optimizer_options`` of the settings.
 
         Returns:
             CalibrationResult: The calibration results including optimized parameters and metrics.
+
+        Raises:
+            ValueError: If neither the call nor the settings name the parameters.
         """
         start_time = time.time()
-        if objectives is None:
-            objectives = ["Q_ch4"]
+        run = resolve_settings(
+            self.settings or InitialCalibrationSettings(),
+            parameters=parameters,
+            bounds=bounds,
+            method=method,
+            objectives=objectives,
+            weights=weights,
+            validation_split=validation_split,
+            max_iterations=max_iterations,
+            population_size=population_size,
+            tolerance=tolerance,
+            sensitivity_analysis=sensitivity_analysis,
+            use_constraints=use_constraints,
+            check_identifiability=check_identifiability,
+            error_metric=error_metric,
+            normalize=normalize,
+            optimizer_options=merged_optimizer_options(self.settings, method, kwargs),
+        )
+        parameters = list(run.parameters)
+        if not parameters:
+            raise ValueError("No parameters specified: pass `parameters` or apply settings that name them.")
+        bounds, method, objectives, weights = run.bounds, run.method, list(run.objectives), run.weights
+        validation_split, max_iterations, population_size = run.validation_split, run.max_iterations, run.population_size
+        tolerance, sensitivity_analysis, use_constraints = run.tolerance, run.sensitivity_analysis, run.use_constraints
+        check_identifiability, error_metric, normalize = run.check_identifiability, run.error_metric, run.normalize
 
         # Split data
         train_data, val_data = self._split_data(measurements, validation_split)
@@ -123,8 +185,8 @@ class InitialCalibrator(BaseCalibrator):
                 measurements_dict=measurements_dict,
                 objectives=objectives,
                 parameter_names=parameters,
-                error_metric="rmse",
-                normalize=True,
+                error_metric=error_metric,
+                normalize=normalize,
             )
         else:
             objective_func = MultiObjectiveFunction(
@@ -133,8 +195,8 @@ class InitialCalibrator(BaseCalibrator):
                 objectives=objectives,
                 weights=weights,
                 parameter_names=parameters,
-                error_metric="rmse",
-                normalize=True,
+                error_metric=error_metric,
+                normalize=normalize,
             )
 
         # Constraints
@@ -152,7 +214,7 @@ class InitialCalibrator(BaseCalibrator):
         else:
             obj_func_final = objective_func
 
-        optimizer_kwargs = {**kwargs}
+        optimizer_kwargs = dict(run.optimizer_options)
         optimizer_kwargs["tolerance"] = tolerance
         if method in ["differential_evolution", "de"]:
             optimizer_kwargs["population_size"] = population_size
@@ -205,6 +267,7 @@ class InitialCalibrator(BaseCalibrator):
             validation_metrics=validation_metrics,
             sensitivity=sensitivity_results,
             history=opt_result.history,
+            settings={"initial": run_document(run)},
         )
 
     def sensitivity_analysis(

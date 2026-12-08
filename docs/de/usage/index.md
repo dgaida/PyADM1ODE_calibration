@@ -15,6 +15,7 @@ Schrittweite, Varianzauslöser. Siehe [Kalibrierung](calibration.md#online-rekal
 |-------|--------|
 | `pyadm1ode_calibration.calibration` | `Calibrator`, `InitialCalibrator`, `OnlineCalibrator`, `CalibrationResult`, Grenzen |
 | `pyadm1ode_calibration.calibration.optimization` | Optimierer, Zielfunktionen, Nebenbedingungen |
+| `pyadm1ode_calibration.settings` | `CalibrationSettings`, `read_settings`, `apply_settings`, `SettingsService`, `BoundCalibrator` ([Einstellungen](settings.md)) |
 | `pyadm1ode_calibration.calibration.analysis` | Sensitivität und Identifizierbarkeit |
 | `pyadm1ode_calibration.io.loaders` | `MeasurementData`, `CSVHandler`, `PlantSchema`, `MeasurementBuilder` |
 | `pyadm1ode_calibration.io.persistence` | `Database`, ORM-Modelle, Repositories |

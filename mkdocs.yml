@@ -60,6 +60,7 @@ plugins:
             Kalibrierungs-Workflow: Calibration Workflow
             Nutzung: Usage
             Kalibrierung: Calibration
+            Einstellungen: Settings
             API-Referenz: API Reference
             Optimierung: Optimization
             Architektur: Architecture
@@ -126,6 +127,7 @@ nav:
   - Nutzung:
       - Übersicht: usage/index.md
       - Kalibrierung: usage/calibration.md
+      - Einstellungen: usage/settings.md
   - API-Referenz:
       - Übersicht: api/index.md
       - Kalibrierung: api/calibration.md

@@ -10,6 +10,13 @@ import numpy as np
 import pandas as pd
 
 from pyadm1ode_calibration.io.loaders.measurement_data import MeasurementData
+from pyadm1ode_calibration.settings.models import (
+    OnlineCalibrationSettings,
+    TriggerSettings,
+    merged_optimizer_options,
+    resolve_settings,
+    run_document,
+)
 
 from ..core.base_calibrator import BaseCalibrator
 from ..core.result import CalibrationResult
@@ -52,7 +59,6 @@ class OnlineCalibrationTrigger:
     Attributes:
         variance_threshold (float): Trigger when prediction variance exceeds this value (0-1).
         time_threshold (float): Minimum time between calibrations in hours.
-        residual_threshold (Optional[float]): Trigger when absolute residual exceeds this value.
         consecutive_violations (int): Number of consecutive threshold violations required.
         enabled (bool): Whether automatic triggering is enabled.
         mode (str): ``"fixed"`` or ``"relative"``.
@@ -64,7 +70,6 @@ class OnlineCalibrationTrigger:
 
     variance_threshold: float = 0.15
     time_threshold: float = 24.0
-    residual_threshold: float | None = None
     consecutive_violations: int = 3
     enabled: bool = True
     mode: str = "fixed"
@@ -76,6 +81,12 @@ class OnlineCalibrationTrigger:
     def __post_init__(self) -> None:
         if self.mode not in ("fixed", "relative"):
             raise ValueError(f"Unknown trigger mode '{self.mode}'; use 'fixed' or 'relative'.")
+        if self.variance_threshold <= 0.0:
+            raise ValueError(f"variance_threshold must be positive, got {self.variance_threshold}.")
+        if self.time_threshold < 0.0:
+            raise ValueError(f"time_threshold must not be negative, got {self.time_threshold}.")
+        if self.consecutive_violations < 1:
+            raise ValueError(f"consecutive_violations must be at least 1, got {self.consecutive_violations}.")
         if self.reference_days <= 0.0 or self.monitor_days <= 0.0:
             raise ValueError("reference_days and monitor_days must be positive.")
         if self.factor < 1.0:
@@ -202,6 +213,12 @@ class OnlineCalibrator(BaseCalibrator):
         trigger (Optional[OnlineCalibrationTrigger]): Trigger settings; defaults to the fixed mode.
         state (Optional[OnlineState]): A state to continue from, so a replay that
             rebuilds the calibrator on a saved plant state keeps its reference.
+
+    Attributes:
+        settings (Optional[OnlineCalibrationSettings]): Settings applied with
+            :func:`~pyadm1ode_calibration.settings.apply_settings`; they are the
+            defaults of every :meth:`calibrate` and :meth:`check_and_calibrate`
+            argument that is not given. ``None`` means the built-in defaults.
     """
 
     def __init__(
@@ -218,6 +235,7 @@ class OnlineCalibrator(BaseCalibrator):
         self.validator: CalibrationValidator = CalibrationValidator(plant, verbose=False, time_varying_feed=time_varying_feed)
         self.trigger: OnlineCalibrationTrigger = trigger or OnlineCalibrationTrigger()
         self.state: OnlineState = state or OnlineState()
+        self.settings: OnlineCalibrationSettings | None = None
 
     def calibrate(
         self,
@@ -225,14 +243,16 @@ class OnlineCalibrator(BaseCalibrator):
         parameters: list[str] | None = None,
         current_parameters: dict[str, float] | None = None,
         variance_threshold: float = 0.15,
-        max_parameter_change: float = 0.20,
-        time_window: int = 7,
-        method: str = "nelder_mead",
-        max_iterations: int = 50,
+        max_parameter_change: float | None = None,
+        time_window: float | None = None,
+        method: str | None = None,
+        max_iterations: int | None = None,
         objectives: list[str] | None = None,
         weights: dict[str, float] | None = None,
-        use_constraints: bool = True,
+        use_constraints: bool | None = None,
         trigger_reason: str | None = None,
+        error_metric: str | None = None,
+        normalize: bool | None = None,
         **kwargs: Any,
     ) -> CalibrationResult:
         """
@@ -242,21 +262,33 @@ class OnlineCalibrator(BaseCalibrator):
         of the data, not from the wall clock, and the reference of the trigger is
         reset: the days after this calibration form the new reference.
 
+        Every argument that is ``None`` is taken from :attr:`settings`, or from the
+        defaults of :class:`~pyadm1ode_calibration.settings.OnlineCalibrationSettings`
+        when no settings were applied; those defaults are named below.
+
         Args:
             measurements (MeasurementData): Recent measurement data window.
-            parameters (Optional[List[str]]): Parameters to adjust. If None, uses history.
+            parameters (Optional[List[str]]): Parameters to adjust. If None and the
+                settings name none, uses history.
             current_parameters (Optional[Dict[str, float]]): Current values. If None, gets from plant.
             variance_threshold (float): Variance threshold for triggering (0-1).
-            max_parameter_change (float): Max relative parameter change (0.0 to 1.0).
-            time_window (int): Number of days of recent data to use for optimization.
-            method (str): Optimization method name. Defaults to 'nelder_mead'.
-            max_iterations (int): Maximum optimization iterations. Defaults to 50.
-            objectives (Optional[List[str]]): List of outputs to match (e.g., ['Q_ch4']).
+            max_parameter_change (Optional[float]): Max relative parameter change (0.0 to 1.0).
+                Defaults to 0.2.
+            time_window (Optional[float]): Number of days of recent data to use for optimization.
+                Defaults to 7.
+            method (Optional[str]): Optimization method name. Defaults to 'nelder_mead'.
+            max_iterations (Optional[int]): Maximum optimization iterations. Defaults to 50.
+            objectives (Optional[List[str]]): List of outputs to match. Defaults to ['Q_ch4', 'pH'].
             weights (Optional[Dict[str, float]]): Objective weights for multi-objective cost.
-            use_constraints (bool): Whether to apply parameter box constraints.
+            use_constraints (Optional[bool]): Whether to apply parameter box constraints.
+                Defaults to True.
             trigger_reason (Optional[str]): Why this calibration runs, stored in the
                 history. ``None`` derives it from the variance threshold.
-            **kwargs (Any): Extra settings passed to the optimizer.
+            error_metric (Optional[str]): Error measure the objective minimises ('mse', 'rmse',
+                'mae', 'mape', 'nse' or 'r2'). Defaults to 'rmse'.
+            normalize (Optional[bool]): Divide every error by the mean measured value. Defaults to True.
+            **kwargs (Any): Extra settings passed to the optimizer, on top of the
+                ``optimizer_options`` of the settings.
 
         Returns:
             CalibrationResult: Results of the online calibration step.
@@ -265,8 +297,24 @@ class OnlineCalibrator(BaseCalibrator):
             ValueError: If no parameters are specified and no history is available.
         """
         start_time = time.time()
-        if objectives is None:
-            objectives = ["Q_ch4", "pH"]
+        run = resolve_settings(
+            self.settings or OnlineCalibrationSettings(),
+            parameters=parameters,
+            max_parameter_change=max_parameter_change,
+            time_window=time_window,
+            method=method,
+            max_iterations=max_iterations,
+            objectives=objectives,
+            weights=weights,
+            use_constraints=use_constraints,
+            error_metric=error_metric,
+            normalize=normalize,
+            optimizer_options=merged_optimizer_options(self.settings, method, kwargs),
+        )
+        parameters = list(run.parameters) or None
+        objectives, weights, method = list(run.objectives), run.weights, run.method
+        max_parameter_change, time_window, max_iterations = run.max_parameter_change, run.time_window, run.max_iterations
+        use_constraints, error_metric, normalize = run.use_constraints, run.error_metric, run.normalize
 
         if parameters is None:
             if self.state.parameter_history:
@@ -296,8 +344,8 @@ class OnlineCalibrator(BaseCalibrator):
             objectives=objectives,
             weights=weights or {obj: 1.0 / len(objectives) for obj in objectives},
             parameter_names=parameters,
-            error_metric="rmse",
-            normalize=True,
+            error_metric=error_metric,
+            normalize=normalize,
         )
 
         obj_func_final: Callable[[np.ndarray], float]
@@ -315,7 +363,7 @@ class OnlineCalibrator(BaseCalibrator):
             obj_func_final = objective_func
 
         optimizer = create_optimizer(
-            method=method, bounds=param_bounds, max_iterations=max_iterations, verbose=self.verbose, **kwargs
+            method=method, bounds=param_bounds, max_iterations=max_iterations, verbose=self.verbose, **run.optimizer_options
         )
 
         initial_guess = np.array(
@@ -363,6 +411,10 @@ class OnlineCalibrator(BaseCalibrator):
             method=method,
             message=str(getattr(opt_result, "message", "Online calibration completed")),
             validation_metrics=validation_metrics,
+            settings={
+                "online": run_document(run.model_copy(update={"parameters": parameters})),
+                "trigger": TriggerSettings.from_trigger(self.trigger).to_document(),
+            },
         )
 
     def should_recalibrate(
@@ -387,7 +439,7 @@ class OnlineCalibrator(BaseCalibrator):
             return False, "Disabled"
 
         if objectives is None:
-            objectives = ["Q_ch4", "pH"]
+            objectives = list((self.settings or OnlineCalibrationSettings()).objectives)
         if current_parameters is None:
             current_parameters = self._get_current_parameters()
 
@@ -484,7 +536,7 @@ class OnlineCalibrator(BaseCalibrator):
         measurements: MeasurementData,
         parameters: list[str] | None = None,
         objectives: list[str] | None = None,
-        require_improvement: bool = True,
+        require_improvement: bool | None = None,
         **calibrate_kwargs: Any,
     ) -> CalibrationResult | None:
         """
@@ -497,11 +549,16 @@ class OnlineCalibrator(BaseCalibrator):
         has to match the start of the windows, so pass ``time_window`` equal to
         ``trigger.monitor_days`` or run the two steps yourself (see notebook 06).
 
+        ``objectives``, ``require_improvement`` and ``time_window`` fall back to
+        :attr:`settings` like the arguments of :meth:`calibrate`.
+
         Args:
             measurements (MeasurementData): Plant data up to now.
             parameters (Optional[List[str]]): Parameters to adjust; see :meth:`calibrate`.
-            objectives (Optional[List[str]]): Variables to compare and to fit.
-            require_improvement (bool): Reject a result that does not reduce the deviation.
+            objectives (Optional[List[str]]): Variables to compare and to fit. Defaults to
+                ['Q_ch4', 'pH'].
+            require_improvement (Optional[bool]): Reject a result that does not reduce the
+                deviation. Defaults to True.
             **calibrate_kwargs (Any): Passed on to :meth:`calibrate` (``current_parameters``,
                 ``time_window``, ``max_parameter_change``, ``method``, ...).
 
@@ -511,8 +568,11 @@ class OnlineCalibrator(BaseCalibrator):
             ``result.validation_metrics`` holds ``deviation_before`` and
             ``deviation_after``.
         """
+        settings = self.settings or OnlineCalibrationSettings()
         if objectives is None:
-            objectives = ["Q_ch4", "pH"]
+            objectives = list(settings.objectives)
+        if require_improvement is None:
+            require_improvement = settings.require_improvement
         current = calibrate_kwargs.pop("current_parameters", None) or self._get_current_parameters()
         should, reason = self.should_recalibrate(measurements, objectives, current)
         if not should:
@@ -520,7 +580,7 @@ class OnlineCalibrator(BaseCalibrator):
         if self.verbose:
             print(f"Re-calibration triggered: {reason}")
 
-        window = self._extract_time_window(measurements, calibrate_kwargs.get("time_window", 7))
+        window = self._extract_time_window(measurements, calibrate_kwargs.get("time_window") or settings.time_window)
         before = self._deviation(window, current, objectives)
         saved = self.state.reference_snapshot()
 
