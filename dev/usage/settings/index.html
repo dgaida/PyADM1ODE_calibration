@@ -1087,17 +1087,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#guards" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Guards
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1629,17 +1618,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#guards" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Guards
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1723,18 +1701,18 @@ ist ein anderes.</p>
 <p>Die Vorgaben sind genau die Vorgaben der Kalibrierer, ein leeres Dokument heißt also „wie bisher".
 Die Validierung geht über Typen hinaus:</p>
 <ul>
-<li><code>objectives</code> müssen Ausgabekanäle des Simulators sein (<code>available_channels()</code>, dazu
-  <code>stored_&lt;digester_id&gt;</code> für den Gasspeicher), <code>weights</code> dürfen nur Zielgrößen nennen.</li>
-<li><code>method</code> muss ein registrierter Optimierer oder Alias sein (<code>available_optimizers()</code>), und
-  <code>optimizer_options</code> werden gegen den Konstruktor dieses Optimierers geprüft
+<li><code>objectives</code> müssen Ausgabekanäle des Simulators sein (<code>available_channels()</code>, dazu<br />
+<code>stored_&lt;digester_id&gt;</code> für den Gasspeicher), <code>weights</code> dürfen nur Zielgrößen nennen.  </li>
+<li><code>method</code> muss ein registrierter Optimierer oder Alias sein (<code>available_optimizers()</code>), und<br />
+<code>optimizer_options</code> werden gegen den Konstruktor dieses Optimierers geprüft
   (<code>describe_optimizer(method)</code>): ein Tippfehler in einer Option scheitert hier, nicht als
-  <code>TypeError</code> tief in einem Lauf.</li>
-<li>Jeder Parameter in <code>initial.parameters</code> braucht einen Eintrag in <code>bounds</code>, denn daher kommt sein
-  Startwert. <code>initial.bounds</code> darf nur diese Parameter nennen und braucht <code>lower &lt; upper</code>.</li>
-<li><code>bounds.*</code> brauchen <code>lower &lt;= default &lt;= upper</code>; der Trigger braucht <code>variance_threshold &gt; 0</code>,
-  <code>time_threshold &gt;= 0</code>, <code>consecutive_violations &gt;= 1</code>, <code>reference_days</code>, <code>monitor_days &gt; 0</code>,
-  <code>factor &gt;= 1</code>, <code>z &gt;= 0</code>.</li>
-<li>Unbekannte Felder werden abgelehnt.</li>
+  <code>TypeError</code> tief in einem Lauf.  </li>
+<li>Jeder Parameter in <code>initial.parameters</code> braucht einen Eintrag in <code>bounds</code>, denn daher kommt sein<br />
+  Startwert. <code>initial.bounds</code> darf nur diese Parameter nennen und braucht <code>lower &lt; upper</code>.  </li>
+<li><code>bounds.*</code> brauchen <code>lower &lt;= default &lt;= upper</code>; der Trigger braucht <code>variance_threshold &gt; 0</code>,<br />
+<code>time_threshold &gt;= 0</code>, <code>consecutive_violations &gt;= 1</code>, <code>reference_days</code>, <code>monitor_days &gt; 0</code>,
+  <code>factor &gt;= 1</code>, <code>z &gt;= 0</code>.  </li>
+<li>Unbekannte Felder werden abgelehnt.  </li>
 </ul>
 <p>Eine fehlgeschlagene Validierung wirft <code>SettingsValidationError</code> mit einer lesbaren Zeile je
 Problem, z. B. <code>online.optimizer_options for 'nelder_mead': popsize: Extra inputs are not permitted</code>.</p>
@@ -1776,8 +1754,8 @@ Das überlebt <code>to_json</code>/<code>from_json</code>.</p>
 <h2 id="der-service-versionen-und-merge-patches">Der Service: Versionen und Merge-Patches<a class="headerlink" href="#der-service-versionen-und-merge-patches" title="Permanent link">&para;</a></h2>
 <p><code>SettingsService</code> ist die eine Stelle, an der sich Einstellungen ändern. Eine Änderung ist ein
 JSON-Merge-Patch (RFC 7396): nur die Felder, die sich ändern, verschachtelt wie die Einstellungen;
-<code>null</code> entfernt ein Feld, das dann auf seine Vorgabe zurückfällt. Jede Änderung wird validiert,
-gegen die Guards geprüft und als neue, vollständige Version mit Autor und Grund gespeichert. Nichts
+<code>null</code> entfernt ein Feld, das dann auf seine Vorgabe zurückfällt. Jede Änderung wird validiert
+und als neue, vollständige Version mit Autor und Grund gespeichert. Nichts
 wird überschrieben; ein Rollback ist eine neue Version mit altem Inhalt.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyadm1ode_calibration.settings</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="n">BoundCalibrator</span><span class="p">,</span> <span class="n">CalibrationSettings</span><span class="p">,</span> <span class="n">JsonlSettingsStore</span><span class="p">,</span> <span class="n">SettingsService</span><span class="p">,</span> <span class="n">read_settings</span><span class="p">,</span>
@@ -1806,16 +1784,12 @@ Attribut wird durchgereicht. <code>versions_used</code> protokolliert die Versio
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">result</span> <span class="o">=</span> <span class="n">bound</span><span class="o">.</span><span class="n">check_and_calibrate</span><span class="p">(</span><span class="n">recent_data</span><span class="p">)</span>          <span class="c1"># synchronisiert zuerst</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">bound</span><span class="o">.</span><span class="n">versions_used</span>                                      <span class="c1"># [3]</span>
 </span></code></pre></div>
-<h3 id="guards">Guards<a class="headerlink" href="#guards" title="Permanent link">&para;</a></h3>
-<p>Das Framework kann Guard-Grenzen halten (Schranken, die eine Änderung über die API einhalten muss,
-von einem Entwickler in einer YAML-Datei geschrieben). Dieses Paket liefert keine mit: Der Service
-läuft mit <code>Guards.none()</code>, sofern man keine eigenen übergibt.</p>
 <h2 id="was-keine-einstellung-ist">Was keine Einstellung ist<a class="headerlink" href="#was-keine-einstellung-ist" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Die Anlage</strong>: ihr Aufbau und ihre ADM1-Parameter sind Konfiguration von pyadm1 und haben dort
-  ihr eigenes Einstellungsmodell (<code>pyadm1.settings.PlantSettings</code>).</li>
-<li><strong>Messdaten</strong>: Eingabe jedes Aufrufs, keine Eigenschaft des Kalibrierers.</li>
-<li><strong>Laufzeitzustand</strong>: <code>OnlineState</code> (Referenzabweichung, Verletzungszähler, Parameterhistorie)
+<li><strong>Die Anlage</strong>: ihr Aufbau und ihre ADM1-Parameter sind Konfiguration von pyadm1 und haben dort<br />
+  ihr eigenes Einstellungsmodell (<code>pyadm1.settings.PlantSettings</code>).  </li>
+<li><strong>Messdaten</strong>: Eingabe jedes Aufrufs, keine Eigenschaft des Kalibrierers.  </li>
+<li><strong>Laufzeitzustand</strong>: <code>OnlineState</code> (Referenzabweichung, Verletzungszähler, Parameterhistorie)<br />
   ist das, was der Kalibrierer gelernt hat; Ergebnisse, Historien und die Optimierer-Objekte sind
   Ausgaben. Sie bleiben gewöhnliche Dataclasses und Klassen; die Einstellungen wandeln nach und von
   ihnen, wo nötig (<code>TriggerSettings.from_trigger</code>, <code>bounds_from_manager</code>).</li>

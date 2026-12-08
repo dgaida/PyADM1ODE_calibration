@@ -1089,17 +1089,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#guards" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Guards
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1631,17 +1620,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#guards" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Guards
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1724,17 +1702,17 @@ with a JSON schema, so a REST or MCP layer can expose it directly. The same fram
 <p>The defaults are exactly the defaults of the calibrators, so an empty document means "as before".
 Validation goes beyond types:</p>
 <ul>
-<li><code>objectives</code> must be output channels of the simulator (<code>available_channels()</code>, plus
-  <code>stored_&lt;digester_id&gt;</code> for the gas storage), <code>weights</code> may only name objectives.</li>
-<li><code>method</code> must be a registered optimizer or alias (<code>available_optimizers()</code>), and
-  <code>optimizer_options</code> are checked against that optimizer's constructor
-  (<code>describe_optimizer(method)</code>): a typo in an option fails here, not as a <code>TypeError</code> deep in a run.</li>
-<li>Every parameter of <code>initial.parameters</code> needs an entry in <code>bounds</code>, because its start value comes
-  from there. <code>initial.bounds</code> may only name those parameters and needs <code>lower &lt; upper</code>.</li>
-<li><code>bounds.*</code> need <code>lower &lt;= default &lt;= upper</code>; the trigger needs <code>variance_threshold &gt; 0</code>,
-  <code>time_threshold &gt;= 0</code>, <code>consecutive_violations &gt;= 1</code>, <code>reference_days</code>, <code>monitor_days &gt; 0</code>,
-  <code>factor &gt;= 1</code>, <code>z &gt;= 0</code>.</li>
-<li>Unknown fields are rejected.</li>
+<li><code>objectives</code> must be output channels of the simulator (<code>available_channels()</code>, plus<br />
+<code>stored_&lt;digester_id&gt;</code> for the gas storage), <code>weights</code> may only name objectives.  </li>
+<li><code>method</code> must be a registered optimizer or alias (<code>available_optimizers()</code>), and<br />
+<code>optimizer_options</code> are checked against that optimizer's constructor
+  (<code>describe_optimizer(method)</code>): a typo in an option fails here, not as a <code>TypeError</code> deep in a run.  </li>
+<li>Every parameter of <code>initial.parameters</code> needs an entry in <code>bounds</code>, because its start value comes<br />
+  from there. <code>initial.bounds</code> may only name those parameters and needs <code>lower &lt; upper</code>.  </li>
+<li><code>bounds.*</code> need <code>lower &lt;= default &lt;= upper</code>; the trigger needs <code>variance_threshold &gt; 0</code>,<br />
+<code>time_threshold &gt;= 0</code>, <code>consecutive_violations &gt;= 1</code>, <code>reference_days</code>, <code>monitor_days &gt; 0</code>,
+  <code>factor &gt;= 1</code>, <code>z &gt;= 0</code>.  </li>
+<li>Unknown fields are rejected.  </li>
 </ul>
 <p>A failed validation raises <code>SettingsValidationError</code> with one readable line per problem, e.g.
 <code>online.optimizer_options for 'nelder_mead': popsize: Extra inputs are not permitted</code>.</p>
@@ -1774,7 +1752,7 @@ survives <code>to_json</code>/<code>from_json</code>.</p>
 <h2 id="the-service-versions-and-merge-patches">The service: versions and merge patches<a class="headerlink" href="#the-service-versions-and-merge-patches" title="Permanent link">&para;</a></h2>
 <p><code>SettingsService</code> is the one place where settings change. A change is a JSON merge patch
 (RFC 7396): only the fields that change, nested like the settings; <code>null</code> removes a field, which
-then falls back to its default. Every change is validated, checked against the guards and stored as
+then falls back to its default. Every change is validated and stored as
 a new, complete version with author and reason. Nothing is overwritten; a rollback is a new version
 with old content.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pyadm1ode_calibration.settings</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -1804,16 +1782,12 @@ passes through. <code>versions_used</code> records the version of every run.</p>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">result</span> <span class="o">=</span> <span class="n">bound</span><span class="o">.</span><span class="n">check_and_calibrate</span><span class="p">(</span><span class="n">recent_data</span><span class="p">)</span>          <span class="c1"># syncs first</span>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">bound</span><span class="o">.</span><span class="n">versions_used</span>                                      <span class="c1"># [3]</span>
 </span></code></pre></div>
-<h3 id="guards">Guards<a class="headerlink" href="#guards" title="Permanent link">&para;</a></h3>
-<p>The framework can hold guard limits (bounds a change through the API must keep, written in a YAML
-file by a developer). This package ships none: the service runs with <code>Guards.none()</code> unless you pass
-your own.</p>
 <h2 id="what-is-not-a-setting">What is not a setting<a class="headerlink" href="#what-is-not-a-setting" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>The plant</strong>: its layout and ADM1 parameters are configuration of pyadm1 and have their own
-  settings model there (<code>pyadm1.settings.PlantSettings</code>).</li>
-<li><strong>Measurement data</strong>: input of every call, not a property of the calibrator.</li>
-<li><strong>Runtime state</strong>: <code>OnlineState</code> (reference deviation, violation count, parameter history) is
+<li><strong>The plant</strong>: its layout and ADM1 parameters are configuration of pyadm1 and have their own<br />
+  settings model there (<code>pyadm1.settings.PlantSettings</code>).  </li>
+<li><strong>Measurement data</strong>: input of every call, not a property of the calibrator.  </li>
+<li><strong>Runtime state</strong>: <code>OnlineState</code> (reference deviation, violation count, parameter history) is<br />
   what the calibrator learned; results, histories and the optimizer objects are outputs. They stay
   plain dataclasses and classes; the settings convert to and from them where needed
   (<code>TriggerSettings.from_trigger</code>, <code>bounds_from_manager</code>).</li>
